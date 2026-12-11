@@ -3,14 +3,16 @@ import './App.css';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   UNAUTHORIZED_EVENT,
+  apiFetch,
   clearSession,
   getDisplayName,
-  getOnboardingCompleted,
+  getOnboardingStatus,
   hasValidSession,
   markSessionExpired,
+  onboardingStatusFrom,
   saveSession,
   sessionTimeLeft,
-  setOnboardingCompleted,
+  setOnboardingStatus,
 } from './lib/api';
 
 import Header from './components/Header';
@@ -28,7 +30,7 @@ const Upload = lazy(() => import('./pages/Upload'));
 const History = lazy(() => import('./pages/History'));
 const Profile = lazy(() => import('./pages/Profile'));
 const IdeaSearch = lazy(() => import('./pages/IdeaSearch'));
-const PreferenceOnboarding = lazy(() => import('./pages/PreferenceOnboarding'));
+const StyleQuiz = lazy(() => import('./pages/StyleQuiz/StyleQuiz'));
 const Chatbot = lazy(() => import('./components/Chatbot'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -66,7 +68,7 @@ function App() {
   // `user` is the display name of the signed-in user. It is only set while a
   // non-expired token is stored; the server identifies the user by the token.
   const [user, setUser] = useState(() => (hasValidSession() ? getDisplayName() : null));
-  const [onboardingCompleted, setOnboardingState] = useState(getOnboardingCompleted);
+  const [onboardingStatus, setOnboardingState] = useState(getOnboardingStatus);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -98,6 +100,19 @@ function App() {
     };
   }, [navigate]);
 
+  // The server's word on the quiz state wins over the copy stored at sign-in.
+  useEffect(() => {
+    if (!user) return undefined;
+    let cancelled = false;
+    apiFetch('/profile')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.onboarding_status) updateOnboardingStatus(data.onboarding_status);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user, updateOnboardingStatus]);
+
   // End the session when the token expires, instead of on the next failed request.
   useEffect(() => {
     if (!user) return undefined;
@@ -108,29 +123,24 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [user, endSession, navigate]);
 
-  const handleAuth = useCallback((data) => {
-    const completed = data.onboarding_completed === undefined
-      ? data.onboarding_required !== true
-      : data.onboarding_completed === true;
-    saveSession({ token: data.token, user: data.user });
-    setOnboardingCompleted(completed);
-    setOnboardingState(completed);
-    // The /login and /signup routes now render <AfterAuth>, which navigates.
-    setUser(data.user);
+  const updateOnboardingStatus = useCallback((status) => {
+    setOnboardingStatus(status);
+    setOnboardingState(status);
   }, []);
 
-  const handleOnboardingDone = useCallback(({ completed }) => {
-    if (completed) {
-      setOnboardingCompleted(true);
-      setOnboardingState(true);
-    }
-  }, []);
+  const handleAuth = useCallback((data) => {
+    saveSession({ token: data.token, user: data.user });
+    updateOnboardingStatus(onboardingStatusFrom(data));
+    // The /login and /signup routes now render <AfterAuth>, which navigates.
+    setUser(data.user);
+  }, [updateOnboardingStatus]);
 
   const handleLogout = useCallback(() => {
     endSession(false);
   }, [endSession]);
 
-  const needsOnboarding = Boolean(user) && !onboardingCompleted;
+  const needsOnboarding = Boolean(user) && onboardingStatus === 'pending';
+  const quizSkipped = Boolean(user) && onboardingStatus === 'skipped';
   const guard = (element) => <RequireAuth user={user}>{element}</RequireAuth>;
 
   return (
@@ -143,7 +153,7 @@ function App() {
             <UsageProvider key={user || 'signed-out'} user={user}>
               <Suspense fallback={<PageLoading />}>
                 <Routes>
-                  <Route path="/" element={<Home user={user} needsOnboarding={needsOnboarding} />} />
+                  <Route path="/" element={<Home user={user} quizSkipped={quizSkipped} />} />
                   <Route path="/about" element={<About />} />
 
                   <Route
@@ -157,16 +167,14 @@ function App() {
 
                   <Route path="/upload" element={guard(<Upload />)} />
                   <Route path="/history" element={guard(<History username={user} />)} />
-                  <Route path="/profile" element={guard(<Profile username={user} needsOnboarding={needsOnboarding} />)} />
+                  <Route path="/profile" element={guard(<Profile username={user} quizSkipped={quizSkipped} />)} />
                   <Route
                     path="/onboarding"
                     element={guard(
-                      <PreferenceOnboarding
-                        onComplete={() => {
-                          handleOnboardingDone({ completed: true });
-                          navigate('/', { replace: true });
-                        }}
-                        onSkip={() => navigate('/', { replace: true })}
+                      <StyleQuiz
+                        username={user}
+                        onboardingStatus={onboardingStatus}
+                        onStatusChange={updateOnboardingStatus}
                       />,
                     )}
                   />

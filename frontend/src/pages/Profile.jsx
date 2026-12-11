@@ -1,18 +1,66 @@
 import React, { useCallback, useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import './Profile.css';
 import { apiFetch } from '../lib/api';
-import { BadgeIndianRupee, Ruler, Save, Shirt, Sparkles, User } from 'lucide-react';
+import { BadgeIndianRupee, RotateCcw, Ruler, Save, Shirt, Sparkles, User } from 'lucide-react';
 import { Helmet } from "react-helmet-async";
-import { EMPTY_PREFERENCES, MAX_SELECTIONS, PREFERENCE_QUESTIONS } from '../lib/preferences';
+import { PALETTES, QUESTIONS_BY_ID, STEPS } from './StyleQuiz/questions';
 
-export default function Profile({ username }) {
+// Quiz answers that can be edited here as chips. The rest (duels, sliders)
+// are kept as they are and can be changed by retaking the quiz.
+const EDITABLE_TASTE = [
+  { id: 'vibes', title: 'Vibes you love' },
+  { id: 'palettes', title: 'Colours' },
+  { id: 'occasions', title: 'Occasions' },
+  { id: 'feel', title: 'How outfits should feel' },
+  { id: 'climate', title: 'Usual weather' },
+];
+const STEP_BY_ID = Object.fromEntries(STEPS.map((step) => [step.id, step]));
+
+function optionEmoji(questionId, optionId) {
+  return STEP_BY_ID[questionId]?.options?.[optionId]?.emoji || '';
+}
+
+function DnaCard({ dna }) {
+  return (
+    <div className="profile-dna">
+      <span className="profile-kicker">Your Style DNA</span>
+      <p className="profile-dna-name">
+        <span aria-hidden="true">{dna.emoji}</span> {dna.archetype}
+      </p>
+      <p className="profile-dna-tagline">{dna.tagline}</p>
+      {dna.traits?.length > 0 && (
+        <ul className="profile-dna-traits" aria-label="Top style traits">
+          {dna.traits.map((trait) => (
+            <li key={trait.id}>
+              <span>{trait.label}</span>
+              <span className="profile-dna-bar" aria-hidden="true">
+                <span style={{ width: `${trait.percent}%` }} />
+              </span>
+              <span>{trait.percent}%</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {dna.palette?.length > 0 && (
+        <div className="profile-dna-palette" aria-hidden="true">
+          {dna.palette.map((color, i) => <span key={`${color}-${i}`} style={{ background: color }} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Profile({ username, quizSkipped }) {
   const [profile, setProfile] = useState({
     gender: '',
     budget_level: '',
     sizes: '',
     style_preferences: '',
-    preferences: EMPTY_PREFERENCES,
   });
+  const [answers, setAnswers] = useState({});
+  const [dna, setDna] = useState(null);
+  const [tasteDirty, setTasteDirty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadState, setLoadState] = useState('loading'); // loading | ready | error
   const [message, setMessage] = useState(null); // { kind, text }
@@ -23,11 +71,15 @@ export default function Profile({ username }) {
       const response = await apiFetch('/profile');
       if (!response.ok) throw new Error('profile');
       const data = await response.json();
-      setProfile((current) => ({
-        ...current,
-        ...data,
-        preferences: { ...EMPTY_PREFERENCES, ...(data.preferences || {}) },
-      }));
+      setProfile({
+        gender: data.gender || '',
+        budget_level: data.budget_level || '',
+        sizes: data.sizes || '',
+        style_preferences: data.style_preferences || '',
+      });
+      setAnswers(data.quiz_answers || {});
+      setDna(data.style_dna || null);
+      setTasteDirty(false);
       setLoadState('ready');
     } catch {
       setLoadState('error');
@@ -45,17 +97,23 @@ export default function Profile({ username }) {
     });
   };
 
-  const handlePreferenceToggle = (field, option) => {
-    setProfile((current) => {
-      const selected = current.preferences?.[field] || [];
-      const next = selected.includes(option)
-        ? selected.filter((item) => item !== option)
-        : selected.length < MAX_SELECTIONS ? [...selected, option] : selected;
-      return {
-        ...current,
-        preferences: { ...current.preferences, [field]: next },
-      };
+  const toggleTaste = (questionId, optionId) => {
+    const question = QUESTIONS_BY_ID[questionId];
+    setAnswers((current) => {
+      if (question.type !== 'multi') {
+        const next = { ...current };
+        if (current[questionId] === optionId) delete next[questionId];
+        else next[questionId] = optionId;
+        return next;
+      }
+      const selected = current[questionId] || [];
+      let next;
+      if (selected.includes(optionId)) next = selected.filter((id) => id !== optionId);
+      else if (selected.length < (question.max || Infinity)) next = [...selected, optionId];
+      else return current;
+      return { ...current, [questionId]: next };
     });
+    setTasteDirty(true);
   };
 
   const handleSave = async (e) => {
@@ -66,6 +124,24 @@ export default function Profile({ username }) {
     setMessage(null);
 
     try {
+      // Taste first: the quiz also fills gender and budget, and the explicit
+      // fields below should win over it.
+      if (tasteDirty) {
+        const quizResponse = await apiFetch('/profile/quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ answers, complete: false }),
+        });
+        const quizData = await quizResponse.json().catch(() => ({}));
+        if (!quizResponse.ok) {
+          setMessage({ kind: 'error', text: quizData.error || "Couldn't save your style. Please try again." });
+          return;
+        }
+        setDna(quizData.style_dna || null);
+        setAnswers(quizData.quiz_answers || answers);
+        setTasteDirty(false);
+      }
+
       const response = await apiFetch('/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -74,7 +150,6 @@ export default function Profile({ username }) {
           budget_level: profile.budget_level,
           sizes: profile.sizes,
           style_preferences: profile.style_preferences,
-          preferences: profile.preferences,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -90,15 +165,29 @@ export default function Profile({ username }) {
     }
   };
 
+  const hasQuiz = Boolean(dna) && Object.keys(answers).length > 0;
+
   return (
     <div className="profile-container">
       <Helmet>
-  <title>User Profile | FitFinder</title>
-  <meta
-    name="description"
-    content="Manage your fashion preferences, sizes, style choices, and personalized outfit recommendations."
-  />
-</Helmet>
+        <title>User Profile | FitFinder</title>
+        <meta
+          name="description"
+          content="Manage your fashion preferences, sizes, style choices, and personalized outfit recommendations."
+        />
+      </Helmet>
+
+      {quizSkipped && (
+        <div className="quiz-reminder" role="status">
+          <span className="quiz-reminder-emoji" aria-hidden="true">🧬</span>
+          <div>
+            <strong>Finish your Style DNA</strong>
+            <p>Two minutes of quick questions makes every suggestion more you.</p>
+          </div>
+          <Link to="/onboarding" className="quiz-reminder-btn">Resume quiz</Link>
+        </div>
+      )}
+
       <section className="profile-card">
         <aside className="profile-summary">
           <div className="profile-avatar">
@@ -126,6 +215,12 @@ export default function Profile({ username }) {
               <span>{profile.style_preferences || 'Style not set'}</span>
             </div>
           </div>
+
+          {dna && <DnaCard dna={dna} />}
+          <Link to="/onboarding" className="profile-retake">
+            <RotateCcw size={16} aria-hidden="true" />
+            {hasQuiz ? 'Retake the style quiz' : 'Take the style quiz'}
+          </Link>
         </aside>
 
         <form onSubmit={handleSave} className="profile-form">
@@ -150,17 +245,17 @@ export default function Profile({ username }) {
 
           <fieldset className="form-grid" disabled={loadState !== 'ready'}>
             <div className="form-group">
-              <label htmlFor="profile-gender">Gender</label>
+              <label htmlFor="profile-gender">Shopping for</label>
               <select id="profile-gender" name="gender" value={profile.gender} onChange={handleChange}>
-                <option value="">Select gender</option>
-                <option value="Female">Female</option>
-                <option value="Male">Male</option>
-                <option value="Unisex">Unisex</option>
+                <option value="">Not set</option>
+                <option value="Female">Womenswear</option>
+                <option value="Male">Menswear</option>
+                <option value="Unisex">Both</option>
               </select>
             </div>
 
             <div className="form-group">
-              <label htmlFor="profile-budget">Budget Level</label>
+              <label htmlFor="profile-budget">Budget level</label>
               <select id="profile-budget" name="budget_level" value={profile.budget_level} onChange={handleChange}>
                 <option value="">Select budget</option>
                 <option value="Budget-friendly (Under ₹1500)">Budget-friendly (Under ₹1500)</option>
@@ -184,7 +279,7 @@ export default function Profile({ username }) {
             </div>
 
             <div className="form-group">
-              <label htmlFor="profile-style">Style Preferences</label>
+              <label htmlFor="profile-style">Style notes</label>
               <input
                 id="profile-style"
                 maxLength={500}
@@ -197,43 +292,66 @@ export default function Profile({ username }) {
             </div>
           </fieldset>
 
-          <div className="profile-preference-groups">
-            <div className="profile-preference-intro">
-              <span className="profile-kicker">Personal style</span>
-              <p>Update your fashion preferences and outfit goals anytime.</p>
+          {hasQuiz ? (
+            <div className="profile-preference-groups">
+              <div className="profile-preference-intro">
+                <span className="profile-kicker">Your taste</span>
+                <p>Fine-tune your quiz answers. Your Style DNA updates when you save.</p>
+              </div>
+              {EDITABLE_TASTE.map(({ id, title }) => {
+                const question = QUESTIONS_BY_ID[id];
+                if (!question) return null;
+                const isMulti = question.type === 'multi';
+                const value = answers[id];
+                const selected = isMulti ? (value || []) : (value ? [value] : []);
+                return (
+                  <fieldset className="profile-preference-group" key={id} disabled={loadState !== 'ready'}>
+                    <legend>{title}</legend>
+                    <p>{isMulti ? `Pick up to ${question.max}.` : 'Pick one.'}</p>
+                    <div className="profile-preference-options">
+                      {Object.entries(question.options).map(([optionId, option]) => {
+                        const isSelected = selected.includes(optionId);
+                        const isAtLimit = isMulti && selected.length >= question.max && !isSelected;
+                        const swatches = id === 'palettes' ? PALETTES[optionId]?.colors : null;
+                        return (
+                          <button
+                            key={optionId}
+                            type="button"
+                            className={`profile-preference-option${isSelected ? ' selected' : ''}`}
+                            onClick={() => toggleTaste(id, optionId)}
+                            aria-pressed={isSelected}
+                            disabled={isAtLimit}
+                          >
+                            {swatches ? (
+                              <span className="profile-swatches" aria-hidden="true">
+                                {swatches.slice(0, 3).map((color) => <span key={color} style={{ background: color }} />)}
+                              </span>
+                            ) : (
+                              optionEmoji(id, optionId) && <span aria-hidden="true">{optionEmoji(id, optionId)} </span>
+                            )}
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                );
+              })}
             </div>
-            {PREFERENCE_QUESTIONS.map((question) => {
-              const selected = profile.preferences?.[question.field] || [];
-              return (
-                <fieldset className="profile-preference-group" key={question.field}>
-                  <legend>{question.title}</legend>
-                  <p>{question.description}</p>
-                  <div className="profile-preference-options">
-                    {question.options.map((option) => {
-                      const isSelected = selected.includes(option);
-                      const isAtLimit = selected.length >= MAX_SELECTIONS && !isSelected;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          className={`profile-preference-option${isSelected ? ' selected' : ''}`}
-                          onClick={() => handlePreferenceToggle(question.field, option)}
-                          aria-pressed={isSelected}
-                          disabled={isAtLimit}
-                        >
-                          {option}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              );
-            })}
-          </div>
+          ) : loadState === 'ready' && (
+            <div className="profile-quiz-cta">
+              <span aria-hidden="true">🧬</span>
+              <div>
+                <strong>Discover your Style DNA</strong>
+                <p>Answer a few quick, playful questions and we'll tune every suggestion to your taste.</p>
+              </div>
+              <Link to="/onboarding" className="quiz-reminder-btn">Start the quiz</Link>
+            </div>
+          )}
 
           <button type="submit" disabled={loading || loadState !== 'ready'} className="profile-btn">
             <Save size={18} />
-            {loading ? 'Saving...' : 'Save Profile'}
+            {loading ? 'Saving...' : 'Save profile'}
           </button>
         </form>
       </section>

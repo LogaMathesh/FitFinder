@@ -3,9 +3,10 @@ export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, 
 const TOKEN_KEY = 'token';
 // The username is kept for display only. The server takes identity from the token.
 const DISPLAY_NAME_KEY = 'user';
-// "1" once the signed-in user has finished the style quiz (the server is the
-// source of truth; this copy lets the app route without waiting for it).
-const ONBOARDING_KEY = 'fitfinder_onboarding_completed';
+// The signed-in user's style-quiz state: 'pending' | 'skipped' | 'completed'.
+// The server is the source of truth; this copy lets the app route at once.
+const ONBOARDING_KEY = 'fitfinder_onboarding_status';
+const ONBOARDING_STATES = ['pending', 'skipped', 'completed'];
 
 export const UNAUTHORIZED_EVENT = 'fitfinder:unauthorized';
 // Set when the server rejects our token, so the login page can say why.
@@ -31,12 +32,19 @@ export function saveSession({ token, user }) {
   localStorage.setItem(DISPLAY_NAME_KEY, user);
 }
 
-export function getOnboardingCompleted() {
-  return localStorage.getItem(ONBOARDING_KEY) !== '0';
+export function getOnboardingStatus() {
+  const saved = localStorage.getItem(ONBOARDING_KEY);
+  return ONBOARDING_STATES.includes(saved) ? saved : 'completed';
 }
 
-export function setOnboardingCompleted(completed) {
-  localStorage.setItem(ONBOARDING_KEY, completed ? '1' : '0');
+export function setOnboardingStatus(status) {
+  if (ONBOARDING_STATES.includes(status)) localStorage.setItem(ONBOARDING_KEY, status);
+}
+
+// Older API responses only said whether onboarding was required.
+export function onboardingStatusFrom(data) {
+  if (ONBOARDING_STATES.includes(data?.onboarding_status)) return data.onboarding_status;
+  return data?.onboarding_required === true ? 'pending' : 'completed';
 }
 
 export function clearSession() {

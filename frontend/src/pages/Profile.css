@@ -324,3 +324,149 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.profile-dna {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.profile-dna-name {
+  margin: 0.2rem 0 0.15rem;
+  font-size: 1.2rem;
+  font-weight: 850;
+}
+
+.profile-dna-tagline {
+  margin: 0 0 0.75rem;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.88rem;
+}
+
+.profile-dna-traits {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.profile-dna-traits li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.profile-dna-traits li > span:last-child {
+  text-align: right;
+}
+
+.profile-dna-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.profile-dna-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #fde68a;
+}
+
+.profile-dna-palette {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.profile-dna-palette span {
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+}
+
+.profile-retake {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: var(--border-radius-sm);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+.profile-retake:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.profile-retake:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.profile-preference-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.profile-swatches {
+  display: inline-flex;
+}
+
+.profile-swatches span {
+  width: 14px;
+  height: 14px;
+  margin-right: -4px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+}
+
+.profile-swatches span:last-child {
+  margin-right: 0.15rem;
+}
+
+.profile-quiz-cta {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 1rem 1.1rem;
+  border: 2px dashed #c7c4f8;
+  border-radius: var(--border-radius-sm);
+  background: #f7f6ff;
+}
+
+.profile-quiz-cta > span {
+  font-size: 2rem;
+}
+
+.profile-quiz-cta strong {
+  color: #1e1b4b;
+}
+
+.profile-quiz-cta p {
+  margin: 0.2rem 0 0;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 640px) {
+  .profile-quiz-cta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

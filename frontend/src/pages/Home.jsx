@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './Home.css';
 import { Helmet } from 'react-helmet-async';
 import Chatbot from '../components/Chatbot';
@@ -7,7 +7,7 @@ import Dialog, { DialogClose } from '../components/Dialog';
 import { Bot, Palette, Search, Shirt, Sparkles, UploadCloud } from 'lucide-react';
 
 
-export default function Home({ user }) {
+export default function Home({ user, quizSkipped }) {
   const [showChatbot, setShowChatbot] = useState(false);
   const navigate = useNavigate();
   const handleGetStarted = () => {
@@ -46,7 +46,18 @@ export default function Home({ user }) {
 
         <meta property="og:type" content="website" />
       </Helmet>
-      
+
+      {user && quizSkipped && (
+        <div className="quiz-reminder" role="status">
+          <span className="quiz-reminder-emoji" aria-hidden="true">🧬</span>
+          <div>
+            <strong>Finish your Style DNA</strong>
+            <p>A few more quick questions and your suggestions will feel made for you.</p>
+          </div>
+          <Link to="/onboarding" className="quiz-reminder-btn">Resume quiz</Link>
+        </div>
+      )}
+
       <div className="hero-section">
         <span className="hero-kicker">AI wardrobe studio</span>
         <h2>FitFinder</h2>
