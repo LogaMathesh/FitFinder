@@ -13,6 +13,7 @@ from request_utils import json_object
 from security import get_current_user, require_auth
 from prompts.gemini_prompts import SMART_FASHION_SEARCH_PROMPT
 from services.gemini_service import _clean_json_response
+from services.taste_profile import budget_query_hint, load_taste_profile, taste_keywords, taste_prompt_text
 try:
     from serpapi import GoogleSearch
 except ImportError:
@@ -677,29 +678,17 @@ def search_ideas():
             "disliked_clusters": [],
             "recent_shift": []
         }
+        taste = None
         if username:
-            # Fetch static profile
-            cur.execute(
-                """SELECT gender, budget_level, sizes, style_preferences, onboarding_preferences
-                   FROM user_profiles WHERE username = %s""",
-                (username,),
-            )
-            row = cur.fetchone()
-            if row:
-                gender, budget, sizes, style, onboarding_preferences = row
-                profile_parts = []
-                if gender: profile_parts.append(f"Gender: {gender}")
-                if budget: profile_parts.append(f"Budget Level: {budget}")
-                if sizes: profile_parts.append(f"Sizes: {sizes}")
-                if style: profile_parts.append(f"Style Preferences: {style}")
-                if onboarding_preferences:
-                    profile_parts.append(
-                        "Self-reported fashion preferences: "
-                        + json.dumps(onboarding_preferences, ensure_ascii=False)
-                    )
-                
-                if profile_parts:
-                    profile_context += "\nUser Profile Constraints:\n" + "\n".join(profile_parts) + "\nIncorporate these profile preferences into the search query if they make sense, but prioritize the user's explicit description."
+            # Static taste: profile fields, style-quiz answers and Style DNA
+            taste = load_taste_profile(cur, username)
+            taste_text = taste_prompt_text(taste)
+            if taste_text:
+                profile_context += (
+                    "\nUser Profile Constraints:\n" + taste_text
+                    + "\nIncorporate these profile preferences into the search query if they make sense, "
+                    "but prioritize the user's explicit description."
+                )
 
             # Fetch dynamic interactions (Phase 2 feedback loop)
             cur.execute("""
@@ -710,6 +699,10 @@ def search_ideas():
             """, (username,))
             interactions = cur.fetchall()
             preference_summary = summarize_interactions(interactions, occasion_priority)
+            # Quiz answers count as gentle likes when ranking results.
+            preference_summary["liked_keywords"] = list(dict.fromkeys(
+                list(preference_summary.get("liked_keywords", [])) + taste_keywords(taste)
+            ))
 
         # Release the connection before the slow Gemini and SerpAPI calls.
         conn.commit()
@@ -726,6 +719,8 @@ def search_ideas():
         profile_keywords = extract_keywords(profile_context)
         if profile_keywords:
             fallback_parts.extend(profile_keywords[:3])
+        if budget_query_hint(taste):
+            fallback_parts.append(budget_query_hint(taste))
         fallback_parts.append("outfit clothing")
         query = " ".join(fallback_parts).strip()
 

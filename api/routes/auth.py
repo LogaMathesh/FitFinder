@@ -16,6 +16,7 @@ import auth_throttle
 from database import get_connection
 from request_utils import json_object
 from security import create_access_token, token_lifetime_seconds
+from services.taste_profile import fetch_onboarding_status
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +225,8 @@ def signup():
             "token": create_access_token(user_id, username),
             "expires_in": token_lifetime_seconds(),
             "onboarding_required": True,
+            "onboarding_status": "pending",
+            "onboarding_completed": False,
         }), 200
     except psycopg.errors.UniqueViolation:
         conn.rollback()
@@ -260,11 +263,14 @@ def login():
         result = cur.fetchone()
 
         if result and result[1] and check_password_hash(result[1], password):
+            status = fetch_onboarding_status(cur, username)
             return jsonify({
                 "message": "Login successful",
                 "user": username,
                 "token": create_access_token(result[0], username),
                 "expires_in": token_lifetime_seconds(),
+                "onboarding_status": status,
+                "onboarding_completed": status == "completed",
             }), 200
         else:
             auth_throttle.record("login_failure")
@@ -376,6 +382,7 @@ def exchange_google_code():
             if not user:
                 conn.rollback()
                 return jsonify({"error": "Invalid or expired Google login code"}), 400
+            status = fetch_onboarding_status(cur, user[0])
         conn.commit()
         username = user[0]
         response = jsonify({
@@ -384,6 +391,8 @@ def exchange_google_code():
             "token": create_access_token(user_id, username),
             "expires_in": token_lifetime_seconds(),
             "onboarding_required": onboarding_required,
+            "onboarding_status": status,
+            "onboarding_completed": status == "completed",
         })
         response.headers["Cache-Control"] = "no-store"
         return response, 200

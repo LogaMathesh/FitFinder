@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 );
 ALTER TABLE user_profiles
     ADD COLUMN IF NOT EXISTS onboarding_preferences JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- Style quiz state: finished, or put off for later ("skipped").
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS onboarding_completed_at TIMESTAMPTZ;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS onboarding_dismissed_at TIMESTAMPTZ;
+-- People who answered the original preference questions have done onboarding.
+UPDATE user_profiles
+   SET onboarding_completed_at = COALESCE(updated_at, now())
+ WHERE onboarding_completed_at IS NULL
+   AND onboarding_preferences <> '{}'::jsonb;
 
 -- 3. Uploads
 CREATE TABLE IF NOT EXISTS uploads (

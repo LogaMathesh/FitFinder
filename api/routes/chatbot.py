@@ -2,6 +2,7 @@ import logging
 from flask import Blueprint, jsonify
 import rate_limit
 from services.gemini_service import GeminiError, suggest_matching_items
+from services.taste_profile import load_taste_profile, taste_prompt_text
 from database import get_connection
 from request_utils import json_object
 from security import get_current_user, require_auth
@@ -39,6 +40,7 @@ def chatbot_query():
             cur = conn.cursor()
             cur.execute("SELECT image_path, style, color, position, gemini_metadata FROM uploads WHERE username = %s", (username,))
             rows = cur.fetchall()
+            taste_text = taste_prompt_text(load_taste_profile(cur, username))
             cur.close()
         finally:
             conn.close()
@@ -66,7 +68,7 @@ def chatbot_query():
 
         # Ask Gemini to rank items. A Gemini failure is a 502, which refunds the credit.
         try:
-            matched_urls = suggest_matching_items(query_text, wardrobe_items)
+            matched_urls = suggest_matching_items(query_text, wardrobe_items, taste_text=taste_text)
         except GeminiError:
             logger.warning("Wardrobe matching failed")
             return jsonify({'error': 'The stylist is unavailable right now. Please try again.'}), 502
