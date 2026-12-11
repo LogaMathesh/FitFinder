@@ -1,3 +1,4 @@
+import { localDate } from './progress';
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 const TOKEN_KEY = 'token';
@@ -111,6 +112,8 @@ export async function apiFetch(path, options = {}) {
   const token = getToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
+    // Streak days follow the user's calendar, not the server's.
+    headers.set('X-Client-Date', localDate());
   }
 
   const response = await fetch(apiUrl(path), { ...options, headers });

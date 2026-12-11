@@ -6,6 +6,7 @@ import rate_limit
 from database import get_connection
 from request_utils import cloudinary_image_url, json_object, parse_id
 from security import get_current_user, require_auth
+from services import progress
 from services.gemini_service import GeminiError, analyze_dress_image_url
 
 logger = logging.getLogger(__name__)
@@ -86,9 +87,10 @@ def classify():
             (username, image_url, position, style, color, image_hash, json.dumps(metadata))
         )
         upload_id = cur.fetchone()[0]
+        awards = progress.award(cur, username, 'upload')
         conn.commit()
         return jsonify({'id': upload_id, 'position': position, 'style': style, 'color': color,
-                        'image_url': image_url})
+                        'image_url': image_url, 'awards': awards})
     except Exception:
         if conn:
             conn.rollback()

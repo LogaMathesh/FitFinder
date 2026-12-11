@@ -1,7 +1,8 @@
 import React, { useCallback, useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import './Profile.css';
 import { apiFetch } from '../lib/api';
+import { useProgress } from '../lib/progress';
 import { BadgeIndianRupee, RotateCcw, Ruler, Save, Shirt, Sparkles, User } from 'lucide-react';
 import { Helmet } from "react-helmet-async";
 import { PALETTES, QUESTIONS_BY_ID, STEPS } from './StyleQuiz/questions';
@@ -19,6 +20,81 @@ const STEP_BY_ID = Object.fromEntries(STEPS.map((step) => [step.id, step]));
 
 function optionEmoji(questionId, optionId) {
   return STEP_BY_ID[questionId]?.options?.[optionId]?.emoji || '';
+}
+
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
+
+function ProgressPanel({ progress }) {
+  const percent = Math.round((progress.level_xp / progress.xp_per_level) * 100);
+  return (
+    <section id="progress" className="profile-progress" aria-labelledby="progress-title">
+      <div className="profile-progress-top">
+        <div>
+          <span className="profile-kicker">Your progress</span>
+          <h3 id="progress-title">Level {progress.level}</h3>
+        </div>
+        <div className="profile-progress-stats">
+          <div>
+            <strong>🔥 {progress.streak}</strong>
+            <span>day streak</span>
+          </div>
+          <div>
+            <strong>{progress.best_streak}</strong>
+            <span>best streak</span>
+          </div>
+          <div>
+            <strong>{progress.xp}</strong>
+            <span>total XP</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="profile-level">
+        <div
+          className="profile-level-bar"
+          role="progressbar"
+          aria-label={`Level ${progress.level} progress`}
+          aria-valuemin={0}
+          aria-valuemax={progress.xp_per_level}
+          aria-valuenow={progress.level_xp}
+        >
+          <span style={{ width: `${percent}%` }} />
+        </div>
+        <span>{progress.level_xp} / {progress.xp_per_level} XP to level {progress.level + 1}</span>
+      </div>
+
+      <ol className="profile-week" aria-label="This week">
+        {progress.week.map((day) => {
+          const date = new Date(`${day.date}T12:00:00`);
+          const name = date.toLocaleDateString(undefined, { weekday: 'long' });
+          return (
+            <li key={day.date} className={day.active ? 'active' : ''}>
+              <span aria-hidden="true">{day.active ? '🔥' : '·'}</span>
+              <span aria-hidden="true">{WEEKDAY.format(date)}</span>
+              <span className="visually-hidden">{name}: {day.active ? 'active' : 'no activity'}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {!progress.today_done && (
+        <p className="profile-progress-hint">
+          Upload a piece, rate an idea or wear an outfit today to {progress.streak > 0 ? 'keep your streak alive' : 'start a streak'}.
+        </p>
+      )}
+
+      <h4 className="profile-badges-title">Badges</h4>
+      <ul className="profile-badges">
+        {progress.badges.map((badge) => (
+          <li key={badge.id} className={badge.earned ? 'earned' : 'locked'}>
+            <span className="profile-badge-emoji" aria-hidden="true">{badge.earned ? badge.emoji : '🔒'}</span>
+            <strong>{badge.label}</strong>
+            <span>{badge.description}</span>
+            <span className="visually-hidden">{badge.earned ? 'Earned' : 'Not earned yet'}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function DnaCard({ dna }) {
@@ -64,6 +140,15 @@ export default function Profile({ username, quizSkipped }) {
   const [loading, setLoading] = useState(false);
   const [loadState, setLoadState] = useState('loading'); // loading | ready | error
   const [message, setMessage] = useState(null); // { kind, text }
+  const { progress } = useProgress();
+  const location = useLocation();
+
+  // The header's streak chip links to #progress; scroll there once it renders.
+  useEffect(() => {
+    if (location.hash === '#progress' && progress) {
+      document.getElementById('progress')?.scrollIntoView({ block: 'start' });
+    }
+  }, [location.hash, progress]);
 
   const fetchProfile = useCallback(async () => {
     setLoadState('loading');
@@ -355,6 +440,8 @@ export default function Profile({ username, quizSkipped }) {
           </button>
         </form>
       </section>
+
+      {progress && <ProgressPanel progress={progress} />}
     </div>
   );
 }

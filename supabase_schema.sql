@@ -102,6 +102,27 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
 );
 CREATE INDEX IF NOT EXISTS auth_attempts_key_time ON auth_attempts (key, created_at);
 
+-- 8. Daily activity (streaks and XP). One row per user, day and kind of action;
+-- count is how many times it happened that day, xp what it earned.
+CREATE TABLE IF NOT EXISTS user_activity (
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    activity_date DATE NOT NULL,
+    kind VARCHAR(50) NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    xp INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (username, activity_date, kind)
+);
+
+-- 9. Badges earned (each at most once)
+CREATE TABLE IF NOT EXISTS user_badges (
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    badge VARCHAR(50) NOT NULL,
+    earned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (username, badge)
+);
+
 -- Lookups by owner
 CREATE INDEX IF NOT EXISTS uploads_username_time ON uploads (username, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS user_interactions_username_time ON user_interactions (username, created_at DESC);

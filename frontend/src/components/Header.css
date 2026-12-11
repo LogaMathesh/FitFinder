@@ -30,6 +30,55 @@
   text-align: left;
 }
 
+.brand-button {
+  text-decoration: none;
+}
+
+.brand-button:focus-visible,
+.btn:focus-visible,
+.streak-chip:focus-visible,
+.menu-toggle:focus-visible {
+  outline: 3px solid rgba(102, 126, 234, 0.45);
+  outline-offset: 2px;
+}
+
+.streak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0.42rem 0.75rem;
+  border: 2px solid #e5e7eb;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.95rem;
+  font-weight: 850;
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+.streak-chip span:first-child {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.streak-chip.lit {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.streak-chip.lit span:first-child {
+  filter: none;
+  opacity: 1;
+}
+
+.streak-chip:hover {
+  transform: translateY(-1px);
+}
+
 .brand-mark {
   display: inline-flex;
   align-items: center;
@@ -186,6 +235,10 @@
   .menu-toggle {
     display: inline-flex;
     margin-left: auto;
+  }
+
+  .streak-chip + .menu-toggle {
+    margin-left: 0;
   }
 
   .nav-panel {

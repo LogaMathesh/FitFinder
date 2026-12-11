@@ -121,7 +121,7 @@ export default function StyleQuiz({ username, onboardingStatus, onStatusChange }
         setResult(data);
         setPhase('result');
         onStatusChange('completed');
-        notifyAwards(data.awards);
+        notifyAwards(data.awards, { toast: false });
       }, wait);
     } catch (err) {
       setPhase('quiz');

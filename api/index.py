@@ -35,6 +35,7 @@ def create_app():
     from routes.profile import profile_bp
     from routes.interactions import interactions_bp
     from routes.usage import usage_bp
+    from routes.progress import progress_bp
     from rate_limit import refund_on_server_error
 
 
@@ -47,6 +48,7 @@ def create_app():
     app.register_blueprint(profile_bp)
     app.register_blueprint(interactions_bp)
     app.register_blueprint(usage_bp)
+    app.register_blueprint(progress_bp)
     app.after_request(refund_on_server_error)
 
 

@@ -19,6 +19,7 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import ErrorBoundary from './components/ErrorBoundary';
 import UsageProvider from './components/UsageProvider';
+import ProgressProvider from './components/ProgressProvider';
 import { ToastProvider } from './components/Toast';
 
 // Pages are loaded on demand, so a visitor only downloads what they open.
@@ -145,50 +146,52 @@ function App() {
 
   return (
     <ToastProvider>
-      <div className="app">
-        <Header user={user} handleLogout={handleLogout} />
+      <ProgressProvider key={user || 'signed-out'} user={user}>
+        <div className="app">
+          <Header user={user} handleLogout={handleLogout} />
 
-        <main id="main-content">
-          <ErrorBoundary resetKey={location.pathname}>
-            <UsageProvider key={user || 'signed-out'} user={user}>
-              <Suspense fallback={<PageLoading />}>
-                <Routes>
-                  <Route path="/" element={<Home user={user} quizSkipped={quizSkipped} />} />
-                  <Route path="/about" element={<About />} />
+          <main id="main-content">
+            <ErrorBoundary resetKey={location.pathname}>
+              <UsageProvider key={user || 'signed-out'} user={user}>
+                <Suspense fallback={<PageLoading />}>
+                  <Routes>
+                    <Route path="/" element={<Home user={user} quizSkipped={quizSkipped} />} />
+                    <Route path="/about" element={<About />} />
 
-                  <Route
-                    path="/login"
-                    element={user ? <AfterAuth needsOnboarding={needsOnboarding} /> : <Login onLogin={handleAuth} />}
-                  />
-                  <Route
-                    path="/signup"
-                    element={user ? <AfterAuth needsOnboarding={needsOnboarding} /> : <Signup onSignup={handleAuth} />}
-                  />
+                    <Route
+                      path="/login"
+                      element={user ? <AfterAuth needsOnboarding={needsOnboarding} /> : <Login onLogin={handleAuth} />}
+                    />
+                    <Route
+                      path="/signup"
+                      element={user ? <AfterAuth needsOnboarding={needsOnboarding} /> : <Signup onSignup={handleAuth} />}
+                    />
 
-                  <Route path="/upload" element={guard(<Upload />)} />
-                  <Route path="/history" element={guard(<History username={user} />)} />
-                  <Route path="/profile" element={guard(<Profile username={user} quizSkipped={quizSkipped} />)} />
-                  <Route
-                    path="/onboarding"
-                    element={guard(
-                      <StyleQuiz
-                        username={user}
-                        onboardingStatus={onboardingStatus}
-                        onStatusChange={updateOnboardingStatus}
-                      />,
-                    )}
-                  />
-                  <Route path="/chatbot" element={guard(<Chatbot currentUser={{ id: user }} />)} />
-                  <Route path="/idea-search" element={guard(<IdeaSearch />)} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </Suspense>
-            </UsageProvider>
-          </ErrorBoundary>
-        </main>
+                    <Route path="/upload" element={guard(<Upload />)} />
+                    <Route path="/history" element={guard(<History username={user} />)} />
+                    <Route path="/profile" element={guard(<Profile username={user} quizSkipped={quizSkipped} />)} />
+                    <Route
+                      path="/onboarding"
+                      element={guard(
+                        <StyleQuiz
+                          username={user}
+                          onboardingStatus={onboardingStatus}
+                          onStatusChange={updateOnboardingStatus}
+                        />,
+                      )}
+                    />
+                    <Route path="/chatbot" element={guard(<Chatbot currentUser={{ id: user }} />)} />
+                    <Route path="/idea-search" element={guard(<IdeaSearch />)} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </UsageProvider>
+            </ErrorBoundary>
+          </main>
 
-        <Footer />
-      </div>
+          <Footer />
+        </div>
+      </ProgressProvider>
     </ToastProvider>
   );
 }

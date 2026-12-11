@@ -4,7 +4,7 @@ from database import get_connection
 from request_utils import json_object, text_fields
 from security import get_current_user, require_auth
 from psycopg.types.json import Jsonb
-from services import taste_profile
+from services import progress, taste_profile
 
 logger = logging.getLogger(__name__)
 
@@ -238,5 +238,5 @@ def skip_quiz():
 
 
 def award_quiz(cur, username):
-    """XP and badges for finishing the quiz (filled in by the progress feature)."""
-    return []
+    """XP and badges for finishing the quiz (XP only the first time)."""
+    return progress.award(cur, username, 'quiz')
