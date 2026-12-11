@@ -17,6 +17,7 @@ export default function ChoiceCards({ step, value, onPick }) {
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={[question.options[id].label, look.detail].filter(Boolean).join(', ')}
             className={`quiz-card${selected ? ' selected' : ''}`}
             onClick={() => onPick(id)}
           >

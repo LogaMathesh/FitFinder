@@ -13,6 +13,7 @@ export default function ThisOrThat({ step, value, onPick }) {
         type="button"
         role="radio"
         aria-checked={selected}
+        aria-label={question.options[id].label}
         className={`quiz-duel-card ${side}${selected ? ' selected' : ''}${value && !selected ? ' faded' : ''}`}
         style={{ background: look.gradient }}
         onClick={() => onPick(id)}

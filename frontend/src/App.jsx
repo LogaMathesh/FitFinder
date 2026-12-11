@@ -103,6 +103,11 @@ function App() {
     };
   }, [navigate]);
 
+  const updateOnboardingStatus = useCallback((status) => {
+    setOnboardingStatus(status);
+    setOnboardingState(status);
+  }, []);
+
   // The server's word on the quiz state wins over the copy stored at sign-in.
   useEffect(() => {
     if (!user) return undefined;
@@ -125,11 +130,6 @@ function App() {
     }, Math.min(sessionTimeLeft(), 2_147_000_000));
     return () => window.clearTimeout(timer);
   }, [user, endSession, navigate]);
-
-  const updateOnboardingStatus = useCallback((status) => {
-    setOnboardingStatus(status);
-    setOnboardingState(status);
-  }, []);
 
   const handleAuth = useCallback((data) => {
     saveSession({ token: data.token, user: data.user });
