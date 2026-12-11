@@ -3,8 +3,13 @@ import './IdeaSearch.css';
 import { apiFetch } from '../lib/api';
 import { describeFailure, readJson, shortWait, usageLevel, useUsage } from '../lib/usage';
 import { Helmet } from "react-helmet-async";
+import { Bookmark, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useToast } from '../lib/toast';
+import { notifyAwards } from '../lib/progress';
 
-export default function IdeaSearch({ user }) {
+const MAX_IDEA_LENGTH = 500;
+
+export default function IdeaSearch() {
   const [idea, setIdea] = useState('');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState([]);
@@ -14,6 +19,7 @@ export default function IdeaSearch({ user }) {
   const { usage, secondsToReset, outOfCredits, checking, applyUsage } = useUsage('idea_search');
 
   const [interactions, setInteractions] = useState({});
+  const { showToast } = useToast();
 
   const handleSearch = async (e) => {
     e.preventDefault();
@@ -55,30 +61,24 @@ export default function IdeaSearch({ user }) {
     }
   };
 
-  const handleInteraction = async (e, item, type, index) => {
-    e.preventDefault(); // Prevent navigating to the link
-    if (!user) {
-        alert("Please log in to save preferences!");
-        return;
-    }
-    
-    // Optimistic UI update
-    setInteractions(prev => ({
-        ...prev,
-        [index]: type
-    }));
+  const handleInteraction = async (item, type, index) => {
+    const previous = interactions[index];
+    if (previous === type) return;
+    setInteractions((prev) => ({ ...prev, [index]: type })); // optimistic
 
     try {
-        await apiFetch('/interact', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                item: item,
-                type: type
-            })
-        });
-    } catch (err) {
-        console.error("Failed to save interaction", err);
+      const res = await apiFetch('/interact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item, type }),
+      });
+      if (!res.ok) throw new Error('interact');
+      const data = await res.json().catch(() => ({}));
+      notifyAwards(data.awards);
+      if (type === 'save') showToast('Saved for later.', { kind: 'success' });
+    } catch {
+      setInteractions((prev) => ({ ...prev, [index]: previous }));
+      showToast("Couldn't save that. Please try again.", { kind: 'error' });
     }
   };
 
@@ -96,16 +96,21 @@ export default function IdeaSearch({ user }) {
   />
 </Helmet>
       <h2>✨ Magic Dress Idea Search</h2>
-      <p className="idea-subtitle">Describe your dream dress in plain text, and our AI will track it down online!</p>
-      
+      <p className="idea-subtitle">Describe your dream outfit in plain words, and our AI will track it down online.</p>
+
       <form onSubmit={handleSearch} className="idea-form">
+        <label htmlFor="idea-text" className="idea-label">What are you looking for?</label>
         <textarea
+          id="idea-text"
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
-          placeholder="e.g., A flowy emerald green dress perfect for a winter formal gala"
+          placeholder="e.g., A flowy emerald green dress for a winter formal gala"
           rows={3}
+          maxLength={MAX_IDEA_LENGTH}
+          aria-describedby="idea-count"
         />
-        <button type="submit" disabled={loading || outOfCredits || !idea.trim()} className="btn btn-gradient search-btn">
+        <span id="idea-count" className="idea-count">{idea.length}/{MAX_IDEA_LENGTH}</span>
+        <button type="submit" disabled={loading || outOfCredits || !idea.trim()} className="search-btn">
           {loading
             ? 'Searching the web...'
             : outOfCredits
@@ -137,39 +142,50 @@ export default function IdeaSearch({ user }) {
       {results.length > 0 && (
         <div className="idea-results">
           {results.map((item, idx) => (
-            <a href={item.link} target="_blank" rel="noopener noreferrer" className="idea-card" key={idx}>
-              <div className="card-img-container">
-                <img src={item.thumbnail} alt={item.title} />
-              </div>
-              <div className="card-info">
-                <h4 className="card-title">{item.title}</h4>
-                <p className="card-price">{item.price}</p>
-                <p className="card-source">{item.source}</p>
-              </div>
-              <div className="card-interactions">
-                <button 
+            <article className="idea-card" key={`${item.link}-${idx}`}>
+              <a href={item.link} target="_blank" rel="noopener noreferrer" className="idea-card-link">
+                <div className="card-img-container">
+                  <img src={item.thumbnail} alt="" loading="lazy" />
+                </div>
+                <div className="card-info">
+                  <h4 className="card-title">{item.title}</h4>
+                  <p className="card-price">{item.price}</p>
+                  <p className="card-source">{item.source}</p>
+                </div>
+              </a>
+              <div className="card-interactions" role="group" aria-label={`Feedback on ${item.title}`}>
+                <button
+                  type="button"
                   className={`interaction-btn ${interactions[idx] === 'like' ? 'active-like' : ''}`}
-                  onClick={(e) => handleInteraction(e, item, 'like', idx)}
+                  onClick={() => handleInteraction(item, 'like', idx)}
+                  aria-pressed={interactions[idx] === 'like'}
+                  aria-label="I like this style"
                   title="I like this style"
                 >
-                  👍
+                  <ThumbsUp size={18} />
                 </button>
-                <button 
+                <button
+                  type="button"
                   className={`interaction-btn ${interactions[idx] === 'dislike' ? 'active-dislike' : ''}`}
-                  onClick={(e) => handleInteraction(e, item, 'dislike', idx)}
+                  onClick={() => handleInteraction(item, 'dislike', idx)}
+                  aria-pressed={interactions[idx] === 'dislike'}
+                  aria-label="Show me less like this"
                   title="Show me less like this"
                 >
-                  👎
+                  <ThumbsDown size={18} />
                 </button>
-                <button 
+                <button
+                  type="button"
                   className={`interaction-btn ${interactions[idx] === 'save' ? 'active-save' : ''}`}
-                  onClick={(e) => handleInteraction(e, item, 'save', idx)}
+                  onClick={() => handleInteraction(item, 'save', idx)}
+                  aria-pressed={interactions[idx] === 'save'}
+                  aria-label="Save for later"
                   title="Save for later"
                 >
-                  💾
+                  <Bookmark size={18} />
                 </button>
               </div>
-            </a>
+            </article>
           ))}
         </div>
       )}

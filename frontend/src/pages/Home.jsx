@@ -1,15 +1,17 @@
-// src/components/Home.jsx
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import './Home.css';
 import { Helmet } from 'react-helmet-async';
 import Chatbot from '../components/Chatbot';
-import { Bot, Palette, Search, Shirt, Sparkles, UploadCloud, X } from 'lucide-react';
+import Dialog, { DialogClose } from '../components/Dialog';
+import { Bot, Palette, Search, Shirt, Sparkles, UploadCloud } from 'lucide-react';
 
 
-export default function Home({ setView, user }) {
+export default function Home({ user }) {
   const [showChatbot, setShowChatbot] = useState(false);
+  const navigate = useNavigate();
   const handleGetStarted = () => {
-    setView(user ? 'dashboard' : 'signup');
+    navigate(user ? '/upload' : '/signup');
   };
 
   return (
@@ -55,7 +57,7 @@ export default function Home({ setView, user }) {
             <UploadCloud size={18} />
             {user ? 'Upload Outfit' : 'Get Started'}
           </button>
-          <button className="cta-button secondary" onClick={() => setView(user ? 'history' : 'about')}>
+          <button className="cta-button secondary" onClick={() => navigate(user ? '/history' : '/about')}>
             <Search size={18} />
             {user ? 'View Wardrobe' : 'Learn More'}
           </button>
@@ -93,42 +95,41 @@ export default function Home({ setView, user }) {
         <p>Join style-minded users who trust FitFinder's AI-powered recommendations</p>
         <div className="cta-buttons">
           <button className="cta-button primary" onClick={handleGetStarted}>{user ? 'Upload Your Next Look' : 'Get Started Now'}</button>
-          <button className="cta-button secondary" onClick={() => setView('about')}>Learn More</button>
+          <button className="cta-button secondary" onClick={() => navigate('/about')}>Learn More</button>
         </div>
       </div>
 
       {/* Chatbot Icon - Only show if user is logged in */}
       {user && (
         <div className="chatbot-icon-container">
-          <button 
+          <button
+            type="button"
             className="chatbot-icon-button"
             onClick={() => setShowChatbot(true)}
             title="Ask our AI Fashion Assistant"
+            aria-label="Open the AI fashion assistant"
           >
-            <Bot size={24} />
+            <Bot size={24} aria-hidden="true" />
           </button>
         </div>
       )}
 
       {/* Chatbot Modal */}
       {showChatbot && user && (
-        <div className="chatbot-modal-overlay" onClick={() => setShowChatbot(false)}>
-          <div className="chatbot-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="chatbot-modal-header">
-              <h3><Bot size={20} /> AI Fashion Assistant</h3>
-              <button 
-                className="chatbot-close-button"
-                onClick={() => setShowChatbot(false)}
-                aria-label="Close chatbot"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="chatbot-modal-content">
-              <Chatbot currentUser={{ id: user }} />
-            </div>
+        <Dialog
+          label="AI Fashion Assistant"
+          onClose={() => setShowChatbot(false)}
+          overlayClassName="chatbot-modal-overlay"
+          className="chatbot-modal"
+        >
+          <div className="chatbot-modal-header">
+            <h3><Bot size={20} aria-hidden="true" /> AI Fashion Assistant</h3>
+            <DialogClose className="chatbot-close-button" onClose={() => setShowChatbot(false)} label="Close chatbot" />
           </div>
-        </div>
+          <div className="chatbot-modal-content">
+            <Chatbot currentUser={{ id: user }} />
+          </div>
+        </Dialog>
       )}
     </div>
   );

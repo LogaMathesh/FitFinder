@@ -120,9 +120,6 @@
   animation: spin 1s ease-in-out infinite;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
 
 .idea-results {
   display: grid;
@@ -132,7 +129,6 @@
 }
 
 .idea-card {
-  text-decoration: none;
   color: inherit;
   border: 1px solid #eaeaea;
   border-radius: 10px;
@@ -266,4 +262,37 @@
 .usage-line.checking {
   color: #94a3b8;
   font-weight: 500;
+}
+
+.idea-card-link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+
+.idea-card-link:focus-visible,
+.interaction-btn:focus-visible,
+.search-btn:focus-visible {
+  outline: 3px solid rgba(79, 70, 229, 0.45);
+  outline-offset: 2px;
+}
+
+.idea-label {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.idea-count {
+  align-self: flex-end;
+  margin-top: -0.6rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.interaction-btn {
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
 }

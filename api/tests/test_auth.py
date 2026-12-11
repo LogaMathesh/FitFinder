@@ -474,3 +474,10 @@ def test_failed_login_limit_is_per_client_ip(client, app, db):
     assert client.post("/login", json=wrong, environ_base={"REMOTE_ADDR": "10.0.0.1"}).status_code == 401
     assert client.post("/login", json=wrong, environ_base={"REMOTE_ADDR": "10.0.0.1"}).status_code == 429
     assert client.post("/login", json=wrong, environ_base={"REMOTE_ADDR": "10.0.0.2"}).status_code == 401
+
+
+def test_signup_requires_an_eight_character_password(client, db):
+    res = client.post("/signup", json={"username": "shorty", "password": "1234567"})
+
+    assert res.status_code == 400
+    assert db.query("SELECT count(*) FROM users") == [(0,)]

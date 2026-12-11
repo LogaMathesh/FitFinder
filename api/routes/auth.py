@@ -23,6 +23,7 @@ auth_bp = Blueprint('auth_bp', __name__)
 oauth = OAuth()
 
 USERNAME_MAX_LENGTH = 255  # users.username is VARCHAR(255)
+MIN_PASSWORD_LENGTH = 8
 OAUTH_CODE_LIFETIME = timedelta(minutes=2)
 
 
@@ -196,6 +197,9 @@ def signup():
     if credentials is None:
         return jsonify({"error": "Username and password are required"}), 400
     username, password = credentials
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return jsonify({"error": f"Use at least {MIN_PASSWORD_LENGTH} characters for your password"}), 400
+    username = username.strip()
 
     throttled = auth_throttle.blocked("signup")
     if throttled:

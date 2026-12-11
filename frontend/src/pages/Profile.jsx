@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import './Profile.css';
 import { apiFetch } from '../lib/api';
 import { BadgeIndianRupee, Ruler, Save, Shirt, Sparkles, User } from 'lucide-react';
 import { Helmet } from "react-helmet-async";
-import { EMPTY_PREFERENCES, PREFERENCE_QUESTIONS } from '../lib/preferences';
+import { EMPTY_PREFERENCES, MAX_SELECTIONS, PREFERENCE_QUESTIONS } from '../lib/preferences';
 
 export default function Profile({ username }) {
   const [profile, setProfile] = useState({
@@ -14,25 +14,29 @@ export default function Profile({ username }) {
     preferences: EMPTY_PREFERENCES,
   });
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
+  const [loadState, setLoadState] = useState('loading'); // loading | ready | error
+  const [message, setMessage] = useState(null); // { kind, text }
+
+  const fetchProfile = useCallback(async () => {
+    setLoadState('loading');
+    try {
+      const response = await apiFetch('/profile');
+      if (!response.ok) throw new Error('profile');
+      const data = await response.json();
+      setProfile((current) => ({
+        ...current,
+        ...data,
+        preferences: { ...EMPTY_PREFERENCES, ...(data.preferences || {}) },
+      }));
+      setLoadState('ready');
+    } catch {
+      setLoadState('error');
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const response = await apiFetch('/profile');
-        if (response.ok) {
-          const data = await response.json();
-          setProfile(data);
-        }
-      } catch (error) {
-        console.error('Failed to fetch profile', error);
-      }
-    };
-
-    if (username) {
-      fetchProfile();
-    }
-  }, [username]);
+    if (username) fetchProfile();
+  }, [username, fetchProfile]);
 
   const handleChange = (e) => {
     setProfile({
@@ -46,7 +50,7 @@ export default function Profile({ username }) {
       const selected = current.preferences?.[field] || [];
       const next = selected.includes(option)
         ? selected.filter((item) => item !== option)
-        : selected.length < 5 ? [...selected, option] : selected;
+        : selected.length < MAX_SELECTIONS ? [...selected, option] : selected;
       return {
         ...current,
         preferences: { ...current.preferences, [field]: next },
@@ -56,25 +60,31 @@ export default function Profile({ username }) {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    // Never save before the stored profile has loaded: that would overwrite it with blanks.
+    if (loadState !== 'ready') return;
     setLoading(true);
-    setMessage('');
+    setMessage(null);
 
     try {
       const response = await apiFetch('/profile', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(profile)
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gender: profile.gender,
+          budget_level: profile.budget_level,
+          sizes: profile.sizes,
+          style_preferences: profile.style_preferences,
+          preferences: profile.preferences,
+        }),
       });
-
+      const data = await response.json().catch(() => ({}));
       if (response.ok) {
-        setMessage('Profile saved successfully.');
+        setMessage({ kind: 'success', text: 'Profile saved.' });
       } else {
-        setMessage('Failed to save profile.');
+        setMessage({ kind: 'error', text: data.error || "Couldn't save your profile. Please try again." });
       }
     } catch {
-      setMessage('Connection error.');
+      setMessage({ kind: 'error', text: "Can't reach the server. Check your connection and try again." });
     } finally {
       setLoading(false);
     }
@@ -124,13 +134,24 @@ export default function Profile({ username }) {
               <span className="profile-kicker">Preferences</span>
               <h3>Style settings</h3>
             </div>
-            {message && <div className={`profile-message ${message.includes('success') ? 'success' : 'error'}`}>{message}</div>}
+            {message && (
+              <div className={`profile-message ${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'}>
+                {message.text}
+              </div>
+            )}
           </div>
 
-          <div className="form-grid">
+          {loadState === 'error' && (
+            <div className="profile-message error" role="alert">
+              We couldn't load your profile.{' '}
+              <button type="button" className="profile-retry" onClick={fetchProfile}>Try again</button>
+            </div>
+          )}
+
+          <fieldset className="form-grid" disabled={loadState !== 'ready'}>
             <div className="form-group">
-              <label>Gender</label>
-              <select name="gender" value={profile.gender} onChange={handleChange}>
+              <label htmlFor="profile-gender">Gender</label>
+              <select id="profile-gender" name="gender" value={profile.gender} onChange={handleChange}>
                 <option value="">Select gender</option>
                 <option value="Female">Female</option>
                 <option value="Male">Male</option>
@@ -139,8 +160,8 @@ export default function Profile({ username }) {
             </div>
 
             <div className="form-group">
-              <label>Budget Level</label>
-              <select name="budget_level" value={profile.budget_level} onChange={handleChange}>
+              <label htmlFor="profile-budget">Budget Level</label>
+              <select id="profile-budget" name="budget_level" value={profile.budget_level} onChange={handleChange}>
                 <option value="">Select budget</option>
                 <option value="Budget-friendly (Under ₹1500)">Budget-friendly (Under ₹1500)</option>
                 <option value="Mid-range (₹1500 - ₹4000)">Mid-range (₹1500 - ₹4000)</option>
@@ -150,8 +171,10 @@ export default function Profile({ username }) {
             </div>
 
             <div className="form-group">
-              <label>Sizes</label>
+              <label htmlFor="profile-sizes">Sizes</label>
               <input
+                id="profile-sizes"
+                maxLength={500}
                 type="text"
                 name="sizes"
                 value={profile.sizes}
@@ -161,8 +184,10 @@ export default function Profile({ username }) {
             </div>
 
             <div className="form-group">
-              <label>Style Preferences</label>
+              <label htmlFor="profile-style">Style Preferences</label>
               <input
+                id="profile-style"
+                maxLength={500}
                 type="text"
                 name="style_preferences"
                 value={profile.style_preferences}
@@ -170,7 +195,7 @@ export default function Profile({ username }) {
                 placeholder="Minimal, formal, streetwear"
               />
             </div>
-          </div>
+          </fieldset>
 
           <div className="profile-preference-groups">
             <div className="profile-preference-intro">
@@ -186,7 +211,7 @@ export default function Profile({ username }) {
                   <div className="profile-preference-options">
                     {question.options.map((option) => {
                       const isSelected = selected.includes(option);
-                      const isAtLimit = selected.length >= 5 && !isSelected;
+                      const isAtLimit = selected.length >= MAX_SELECTIONS && !isSelected;
                       return (
                         <button
                           key={option}
@@ -206,7 +231,7 @@ export default function Profile({ username }) {
             })}
           </div>
 
-          <button type="submit" disabled={loading} className="profile-btn">
+          <button type="submit" disabled={loading || loadState !== 'ready'} className="profile-btn">
             <Save size={18} />
             {loading ? 'Saving...' : 'Save Profile'}
           </button>

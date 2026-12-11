@@ -2,11 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Heart, Palette, Shirt, Sparkles } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { EMPTY_PREFERENCES, PREFERENCE_QUESTIONS } from '../lib/preferences';
+import { EMPTY_PREFERENCES, MAX_SELECTIONS, PREFERENCE_QUESTIONS } from '../lib/preferences';
 import './PreferenceOnboarding.css';
 
 const QUESTION_ICONS = [Shirt, CalendarDays, Palette, Heart, Sparkles];
-const MAX_SELECTIONS = 5;
 const MotionDiv = motion.div;
 
 export default function PreferenceOnboarding({ onComplete, onSkip }) {

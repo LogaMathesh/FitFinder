@@ -1,145 +1,116 @@
-import React, { useEffect, useState } from 'react';
-import './Login.css'; 
-import { apiUrl } from '../lib/api';
-import { Helmet } from "react-helmet-async";
-
-const OAUTH_ERRORS = {
-  account_conflict: 'This Google account conflicts with an existing FitFinder account. Sign in with your username and password.',
-  google_auth_failed: 'Google sign-in could not be completed. Please try again.',
-  not_configured: 'Google sign-in is not configured yet.',
-  server_error: 'Google sign-in failed. Please try again.',
-};
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Helmet } from 'react-helmet-async';
+import { LogIn } from 'lucide-react';
+import './Auth.css';
+import { apiUrl, consumeSessionExpired } from '../lib/api';
+import { startGoogleSignIn, useOAuthReturn } from '../lib/oauth';
+import GoogleMark from '../components/GoogleMark';
 
 export default function Login({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(null); // { kind: 'error' | 'info', text }
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    const fragment = window.location.hash;
-    if (!fragment) return;
-
-    const params = new URLSearchParams(fragment.slice(1));
-    const code = params.get('oauth_code');
-    const oauthError = params.get('oauth_error');
-    if (!code && !oauthError) return;
-
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${window.location.pathname}${window.location.search}`,
-    );
-
-    if (oauthError) {
-      setMessage(OAUTH_ERRORS[oauthError] || OAUTH_ERRORS.google_auth_failed);
-      return;
-    }
-
-    setIsLoading(true);
-    setMessage('');
-    fetch(apiUrl('/auth/google/exchange'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Google login failed');
-        onLogin({ user: data.user, token: data.token });
-      })
-      .catch(() => setMessage('Google sign-in failed. Please try again.'))
-      .finally(() => setIsLoading(false));
-  }, [onLogin]);
+  const [expired] = useState(consumeSessionExpired);
+  const oauth = useOAuthReturn(onLogin);
+  const busy = isLoading || oauth.pending;
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setIsLoading(true);
-    setMessage('');
-    
+    setMessage(null);
+
     try {
       const res = await fetch(apiUrl('/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMessage('Login successful!');
-        setTimeout(() => onLogin({ user: data.user, token: data.token }), 1000);
-      } else {
-        setMessage(data.error || 'Login failed');
+        // Stay disabled: the app navigates away as soon as the session is saved.
+        onLogin(data);
+        return;
       }
+      setMessage({ kind: 'error', text: data.error || 'Login failed. Please try again.' });
     } catch {
-      setMessage('Network error. Please try again.');
-    } finally {
-      setIsLoading(false);
+      setMessage({ kind: 'error', text: "Can't reach the server. Check your connection and try again." });
     }
+    setIsLoading(false);
   };
 
   const handleGoogleLogin = () => {
     setIsLoading(true);
-    setMessage('');
-    window.location.assign(apiUrl('/auth/google'));
+    setMessage(null);
+    startGoogleSignIn('login');
   };
 
+  const shown = message
+    || (oauth.error && { kind: 'error', text: oauth.error })
+    || (expired && { kind: 'info', text: 'Your session expired. Please sign in again.' });
+
   return (
-    <form onSubmit={handleLogin} className="login-container">
+    <form onSubmit={handleLogin} className="auth-card" noValidate={false}>
       <Helmet>
-  <title>Login | FitFinder</title>
-  <meta
-    name="description"
-    content="Login to FitFinder to access your AI-powered wardrobe, outfit history, and personalized fashion recommendations."
-  />
-</Helmet>
-      <h2>Welcome Back</h2>
-      
-      <div className="form-group">
-        <label htmlFor="username">Username</label>
+        <title>Login | FitFinder</title>
+        <meta
+          name="description"
+          content="Login to FitFinder to access your AI-powered wardrobe, outfit history, and personalized fashion recommendations."
+        />
+      </Helmet>
+      <span className="auth-card-kicker">FitFinder</span>
+      <h1>Welcome back</h1>
+      <p className="auth-card-lead">Sign in to pick up your style streak.</p>
+
+      <div className="auth-field">
+        <label htmlFor="login-username">Username</label>
         <input
-          id="username"
+          id="login-username"
           type="text"
-          placeholder="Enter your username"
+          autoComplete="username"
           value={username}
-          onChange={e => setUsername(e.target.value)}
+          onChange={(e) => setUsername(e.target.value)}
           required
-          disabled={isLoading}
+          disabled={busy}
         />
       </div>
-      
-      <div className="form-group">
-        <label htmlFor="password">Password</label>
+
+      <div className="auth-field">
+        <label htmlFor="login-password">Password</label>
         <input
-          id="password"
+          id="login-password"
           type="password"
-          placeholder="Enter your password"
+          autoComplete="current-password"
           value={password}
-          onChange={e => setPassword(e.target.value)}
+          onChange={(e) => setPassword(e.target.value)}
           required
-          disabled={isLoading}
+          disabled={busy}
         />
       </div>
-      
-      <button type="submit" disabled={isLoading}>
-        {isLoading ? 'Signing In...' : 'Sign In'}
+
+      <button type="submit" className="auth-submit" disabled={busy}>
+        <LogIn size={18} aria-hidden="true" />
+        {busy ? 'Signing in…' : 'Sign in'}
       </button>
 
-      <div className="login-divider" aria-hidden="true"><span>or</span></div>
+      <div className="auth-divider" aria-hidden="true"><span>or</span></div>
 
-      <button
-        type="button"
-        className="google-login-button"
-        onClick={handleGoogleLogin}
-        disabled={isLoading}
-      >
+      <button type="button" className="auth-google" onClick={handleGoogleLogin} disabled={busy}>
+        <GoogleMark />
         Continue with Google
       </button>
-      
-      {message && (
-        <p className={message.includes('successful') ? 'success' : 'error'}>
-          {message}
+
+      {shown && (
+        <p className={`auth-message ${shown.kind}`} role={shown.kind === 'error' ? 'alert' : 'status'}>
+          {shown.text}
         </p>
       )}
+
+      <p className="auth-switch">
+        New to FitFinder? <Link to="/signup">Create an account</Link>
+      </p>
     </form>
   );
 }

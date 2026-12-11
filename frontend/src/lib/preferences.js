@@ -1,3 +1,5 @@
+export const MAX_SELECTIONS = 5;
+
 export const PREFERENCE_QUESTIONS = [
   {
     field: 'style_aesthetics',

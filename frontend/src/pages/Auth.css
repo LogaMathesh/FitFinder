@@ -1,0 +1,200 @@
+/* Login and Signup share one card. Every rule is scoped to .auth-card so it
+   never leaks into other forms (Profile, Upload, Idea search). */
+.auth-card {
+  max-width: 440px;
+  margin: 2.5rem auto;
+  padding: 2.5rem 2.25rem 2rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-xl);
+}
+
+.auth-card-kicker {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--primary-color);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.auth-card h1 {
+  margin-bottom: 0.4rem;
+  color: var(--text-primary);
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.auth-card-lead {
+  margin-bottom: 1.75rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.auth-field {
+  margin-bottom: 1.1rem;
+}
+
+.auth-field label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.auth-field input {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--border-radius-sm);
+  font-size: 1rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-field input::placeholder {
+  color: #94a3b8;
+}
+
+.auth-field input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18);
+}
+
+.auth-field-hint {
+  margin-top: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.auth-submit,
+.auth-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.8rem 1.25rem;
+  border-radius: var(--border-radius-sm);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.auth-submit {
+  margin-top: 0.5rem;
+  color: #fff;
+  background: var(--primary-gradient);
+  border: none;
+  box-shadow: var(--shadow-md);
+}
+
+.auth-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-lg);
+}
+
+.auth-google {
+  color: var(--text-primary);
+  background: #fff;
+  border: 1.5px solid var(--border-color);
+}
+
+.auth-google:hover:not(:disabled) {
+  background: var(--bg-secondary);
+}
+
+.auth-submit:focus-visible,
+.auth-google:focus-visible,
+.auth-switch a:focus-visible {
+  outline: 3px solid rgba(79, 70, 229, 0.45);
+  outline-offset: 2px;
+}
+
+.auth-submit:disabled,
+.auth-google:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 1.25rem 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-color);
+}
+
+.auth-message {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--border-radius-sm);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.auth-message.error {
+  color: var(--error-color);
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+}
+
+.auth-message.success {
+  color: var(--success-color);
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.auth-message.info {
+  color: #3730a3;
+  background: var(--bg-tertiary);
+  border: 1px solid #c7d2fe;
+}
+
+.auth-switch {
+  margin-top: 1.5rem;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.auth-switch a {
+  color: var(--primary-color);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.auth-switch a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    margin: 1rem auto;
+    padding: 1.75rem 1.25rem 1.5rem;
+  }
+
+  .auth-card h1 {
+    font-size: 1.65rem;
+  }
+}

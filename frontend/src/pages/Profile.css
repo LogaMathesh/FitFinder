@@ -304,3 +304,23 @@
     max-width: 100%;
   }
 }
+
+.profile-form fieldset.form-grid {
+  min-width: 0;
+  border: none;
+}
+
+.profile-form fieldset.form-grid:disabled {
+  opacity: 0.6;
+}
+
+.profile-retry {
+  margin-left: 0.25rem;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -3,8 +3,15 @@ export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, 
 const TOKEN_KEY = 'token';
 // The username is kept for display only. The server takes identity from the token.
 const DISPLAY_NAME_KEY = 'user';
+// "1" once the signed-in user has finished the style quiz (the server is the
+// source of truth; this copy lets the app route without waiting for it).
+const ONBOARDING_KEY = 'fitfinder_onboarding_completed';
 
 export const UNAUTHORIZED_EVENT = 'fitfinder:unauthorized';
+// Set when the server rejects our token, so the login page can say why.
+const SESSION_EXPIRED_KEY = 'fitfinder_session_expired';
+// Per-user data cached in the browser. All of it is removed on logout.
+const PER_USER_PREFIXES = ['fitfinder_chat_history_', 'fitfinder_usage_', 'fitfinder_quiz_draft_'];
 
 export function apiUrl(path) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -24,9 +31,52 @@ export function saveSession({ token, user }) {
   localStorage.setItem(DISPLAY_NAME_KEY, user);
 }
 
+export function getOnboardingCompleted() {
+  return localStorage.getItem(ONBOARDING_KEY) !== '0';
+}
+
+export function setOnboardingCompleted(completed) {
+  localStorage.setItem(ONBOARDING_KEY, completed ? '1' : '0');
+}
+
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(DISPLAY_NAME_KEY);
+  localStorage.removeItem(ONBOARDING_KEY);
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) keys.push(localStorage.key(i));
+    keys
+      .filter((key) => key && PER_USER_PREFIXES.some((prefix) => key.startsWith(prefix)))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Storage blocked: nothing cached to remove.
+  }
+}
+
+export function markSessionExpired() {
+  try {
+    sessionStorage.setItem(SESSION_EXPIRED_KEY, '1');
+  } catch {
+    // Not critical: the login page just won't explain the redirect.
+  }
+}
+
+// True once after the session expired; reading it clears the flag.
+export function consumeSessionExpired() {
+  try {
+    const expired = sessionStorage.getItem(SESSION_EXPIRED_KEY) === '1';
+    sessionStorage.removeItem(SESSION_EXPIRED_KEY);
+    return expired;
+  } catch {
+    return false;
+  }
+}
+
+// Milliseconds until the stored token expires (0 if none or already expired).
+export function sessionTimeLeft() {
+  const token = getToken();
+  return token ? Math.max(0, tokenExpiresAt(token) - Date.now()) : 0;
 }
 
 // Reads the expiry from the token payload. This is only a UX shortcut to skip
@@ -57,8 +107,9 @@ export async function apiFetch(path, options = {}) {
 
   const response = await fetch(apiUrl(path), { ...options, headers });
 
-  if (response.status === 401) {
+  if (response.status === 401 && token) {
     clearSession();
+    markSessionExpired();
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
   return response;

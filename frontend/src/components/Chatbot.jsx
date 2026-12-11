@@ -4,6 +4,7 @@ import { apiFetch } from "../lib/api";
 import { describeFailure, readJson, shortWait, usageLevel, useUsage } from "../lib/usage";
 import { Bot, Image, Send, Sparkles, Trash2, User } from "lucide-react";
 import { Helmet } from "react-helmet-async";
+import Dialog, { DialogClose } from "./Dialog";
 
 const Chatbot = ({ currentUser }) => {
   const historyKey = useMemo(
@@ -24,14 +25,6 @@ const Chatbot = ({ currentUser }) => {
   const { usage, secondsToReset, outOfCredits, checking, applyUsage } = useUsage("chatbot");
 
   useEffect(() => {
-    try {
-      setMessages(JSON.parse(localStorage.getItem(historyKey)) || []);
-    } catch {
-      setMessages([]);
-    }
-  }, [historyKey]);
-
-  useEffect(() => {
     if (messages.length === 0) {
       localStorage.removeItem(historyKey);
       return;
@@ -49,6 +42,7 @@ const Chatbot = ({ currentUser }) => {
 
     const query = input.trim();
     setMessages((prev) => [...prev, { type: "user", text: query }]);
+    setInput("");
     setLoading(true);
 
     try {
@@ -87,7 +81,6 @@ const Chatbot = ({ currentUser }) => {
     } catch {
       setMessages((prev) => [...prev, { type: "bot", kind: "error", text: describeFailure(null) }]);
     } finally {
-      setInput("");
       setLoading(false);
     }
   };
@@ -131,7 +124,7 @@ const Chatbot = ({ currentUser }) => {
         )}
         {checking && <span className="usage-badge checking">Checking credits…</span>}
         {messages.length > 0 && (
-          <button className="clear-chat-button" onClick={clearHistory} title="Clear chat history" aria-label="Clear chat history">
+          <button type="button" className="clear-chat-button" onClick={clearHistory} title="Clear chat history" aria-label="Clear chat history">
             <Trash2 size={17} />
           </button>
         )}
@@ -154,14 +147,16 @@ const Chatbot = ({ currentUser }) => {
               {m.images && m.images.length > 0 && (
                 <div className="image-grid">
                   {m.images.map((img, idx) => (
-                    <div key={idx} className="image-card">
-                      <img
-                        src={img.url}
-                        alt={`Recommendation ${img.index}`}
-                        onClick={() => setSelectedImage(img)}
-                      />
-                      <span><Image size={13} /> {img.style || "Saved look"}</span>
-                    </div>
+                    <button
+                      type="button"
+                      key={idx}
+                      className="image-card"
+                      onClick={() => setSelectedImage(img)}
+                      aria-label={`Open recommendation ${img.index}${img.style ? `, ${img.style}` : ""}`}
+                    >
+                      <img src={img.url} alt="" loading="lazy" />
+                      <span><Image size={13} aria-hidden="true" /> {img.style || "Saved look"}</span>
+                    </button>
                   ))}
                 </div>
               )}
@@ -178,11 +173,16 @@ const Chatbot = ({ currentUser }) => {
       </div>
 
       <div className="chat-input-container">
+        <label htmlFor="chat-input" className="visually-hidden">Message the fashion assistant</label>
         <input
+          id="chat-input"
           type="text"
           value={input}
+          maxLength={500}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) sendMessage();
+          }}
           placeholder={
             outOfCredits
               ? `Chat limit reached, try again in ${shortWait(secondsToReset)}`
@@ -190,24 +190,25 @@ const Chatbot = ({ currentUser }) => {
           }
           disabled={outOfCredits}
         />
-        <button onClick={sendMessage} disabled={loading || outOfCredits || !input.trim()}>
+        <button type="button" onClick={sendMessage} disabled={loading || outOfCredits || !input.trim()}>
           <Send size={17} />
           <span>{loading ? "Sending" : "Send"}</span>
         </button>
       </div>
 
       {selectedImage && (
-        <div className="image-modal-overlay" onClick={() => setSelectedImage(null)}>
-          <div className="image-modal" onClick={(e) => e.stopPropagation()}>
-            <button className="image-modal-close" onClick={() => setSelectedImage(null)}>
-              x
-            </button>
-            <img src={selectedImage.url} alt={`Recommendation ${selectedImage.index}`} />
-            <div className="image-modal-info">
-              <h3>Style: {selectedImage.style}</h3>
-            </div>
+        <Dialog
+          label={`Recommendation ${selectedImage.index}`}
+          onClose={() => setSelectedImage(null)}
+          overlayClassName="image-modal-overlay"
+          className="image-modal"
+        >
+          <DialogClose className="image-modal-close" onClose={() => setSelectedImage(null)} label="Close image" />
+          <img src={selectedImage.url} alt={`Recommendation ${selectedImage.index}`} />
+          <div className="image-modal-info">
+            <h3>Style: {selectedImage.style || "Saved look"}</h3>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
