@@ -149,6 +149,19 @@ CREATE TABLE IF NOT EXISTS outfit_wears (
     PRIMARY KEY (outfit_id, worn_on)
 );
 
+-- 11. Outfit of the Day: one pick per user per day (items are [{slot, id}])
+CREATE TABLE IF NOT EXISTS daily_outfits (
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    day DATE NOT NULL,
+    items JSONB NOT NULL,
+    weather JSONB NOT NULL DEFAULT '{}'::jsonb,
+    note TEXT,
+    shuffles INTEGER NOT NULL DEFAULT 0,
+    worn_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (username, day)
+);
+
 -- Lookups by owner
 CREATE INDEX IF NOT EXISTS uploads_username_time ON uploads (username, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS user_interactions_username_time ON user_interactions (username, created_at DESC);

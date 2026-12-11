@@ -11,8 +11,10 @@ from flask import Blueprint, jsonify
 from database import get_connection
 from request_utils import json_object, parse_id
 from security import get_current_user, require_auth
-from services import progress
-from services.taste_profile import QUESTIONS
+from psycopg.types.json import Jsonb
+
+from services import daily_outfit, progress
+from services.taste_profile import QUESTIONS, load_taste_profile, taste_keywords
 
 logger = logging.getLogger(__name__)
 
@@ -324,6 +326,185 @@ def wear_outfit(outfit_id):
         if conn:
             conn.rollback()
         logger.exception("Logging a wear failed")
+        return jsonify({'error': 'Could not log that. Please try again.'}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+# --- Outfit of the Day ----------------------------------------------------------------
+MAX_SHUFFLES = 3
+
+
+def _wardrobe(cur, username):
+    cur.execute(
+        """SELECT id, image_path, position, style, color, favorite, gemini_metadata
+           FROM uploads WHERE username = %s ORDER BY id""",
+        (username,),
+    )
+    return [
+        {'id': row[0], 'image_url': row[1], 'position': row[2], 'style': row[3],
+         'color': row[4], 'favorite': bool(row[5]),
+         'meta': row[6] if isinstance(row[6], dict) else {}}
+        for row in cur.fetchall()
+    ]
+
+
+def _clean_weather(data):
+    temp = data.get('temp_c')
+    if temp is not None:
+        if isinstance(temp, bool) or not isinstance(temp, (int, float)) or not -60 <= temp <= 60:
+            raise BadRequest('temp_c must be a number between -60 and 60')
+        temp = round(float(temp), 1)
+    condition = data.get('condition')
+    if condition is not None and condition not in daily_outfit.CONDITIONS:
+        raise BadRequest('condition is not supported')
+    return temp, condition
+
+
+def _daily_response(row, pieces_by_id, wardrobe, profile):
+    """The stored pick, with its pieces as they are now."""
+    items = [
+        {'slot': item['slot'], 'upload_id': item['id'],
+         **{k: pieces_by_id[item['id']][k] for k in ('image_url', 'position', 'style', 'color')}}
+        for item in row['items'] if item['id'] in pieces_by_id
+    ]
+    dna = (profile or {}).get('style_dna') or {}
+    return {
+        'ready': True,
+        'day': row['day'].isoformat(),
+        'items': items,
+        'weather': row['weather'],
+        'note': row['note'],
+        'shuffles_left': max(0, MAX_SHUFFLES - row['shuffles']),
+        'worn': row['worn'],
+        'wardrobe_count': len(wardrobe),
+        'style': {'archetype': dna['archetype'], 'emoji': dna['emoji']} if dna.get('archetype') else None,
+    }
+
+
+def _stored_daily(cur, username, day, lock=False):
+    cur.execute(
+        f"""SELECT items, weather, note, shuffles, worn_at FROM daily_outfits
+            WHERE username = %s AND day = %s{' FOR UPDATE' if lock else ''}""",
+        (username, day),
+    )
+    row = cur.fetchone()
+    if not row:
+        return None
+    return {'day': day, 'items': row[0], 'weather': row[1], 'note': row[2],
+            'shuffles': row[3], 'worn': row[4] is not None}
+
+
+@outfits_bp.route('/outfits/daily', methods=['POST'])
+@require_auth
+def daily():
+    """Today's outfit. {temp_c, condition} describe the weather (both optional);
+    {shuffle: true} re-rolls it, up to MAX_SHUFFLES times a day."""
+    data = json_object()
+    if data is None:
+        return jsonify({'error': 'Missing JSON body'}), 400
+    try:
+        temp_c, condition = _clean_weather(data)
+    except BadRequest as error:
+        return jsonify({'error': str(error)}), 400
+    shuffle = data.get('shuffle') is True
+    username = get_current_user().username
+    day = progress.today()
+
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            wardrobe = _wardrobe(cur, username)
+            pieces_by_id = {piece['id']: piece for piece in wardrobe}
+            profile = load_taste_profile(cur, username)
+            ready, missing = daily_outfit.readiness(wardrobe)
+            if not ready:
+                return jsonify({'ready': False, 'items': [], 'missing': missing,
+                                'wardrobe_count': len(wardrobe), 'needed': daily_outfit.MIN_PIECES}), 200
+
+            stored = _stored_daily(cur, username, day, lock=True)
+            intact = stored and stored['items'] and all(item['id'] in pieces_by_id for item in stored['items'])
+            # Live weather that arrives after a pick made without it updates the
+            # pick for free (unless it was already worn).
+            weather_arrived = (stored is not None and temp_c is not None and not stored['worn']
+                               and stored['weather'].get('temp_c') is None)
+            if stored and not shuffle and intact and not weather_arrived:
+                return jsonify(_daily_response(stored, pieces_by_id, wardrobe, profile)), 200
+
+            shuffles = stored['shuffles'] if stored else 0
+            if shuffle and stored:
+                if stored['worn']:
+                    return jsonify({'error': "You've already worn today's pick."}), 400
+                if shuffles >= MAX_SHUFFLES:
+                    return jsonify({'error': 'No shuffles left today. Come back tomorrow!',
+                                    'shuffles_left': 0}), 400
+                shuffles += 1
+
+            answers = (profile or {}).get('answers') or {}
+            if temp_c is None and stored and not shuffle:
+                # Keep the weather we had when only the pieces changed.
+                temp_c = stored['weather'].get('temp_c')
+                condition = stored['weather'].get('condition')
+            band = daily_outfit.band_for(temp_c, answers.get('climate'))
+            avoid = [item['id'] for item in stored['items']] if (stored and shuffle) else []
+            items = daily_outfit.pick_outfit(
+                wardrobe, band, seed=f"{username}:{day.isoformat()}:{shuffles}",
+                keywords=taste_keywords(profile), avoid_ids=avoid,
+            )
+            dna = (profile or {}).get('style_dna') or {}
+            note = daily_outfit.make_note(band, temp_c, condition, dna.get('archetype'))
+            weather = {'temp_c': temp_c, 'condition': condition, 'band': band}
+            cur.execute(
+                """INSERT INTO daily_outfits (username, day, items, weather, note, shuffles)
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (username, day) DO UPDATE
+                   SET items = EXCLUDED.items, weather = EXCLUDED.weather, note = EXCLUDED.note,
+                       shuffles = EXCLUDED.shuffles""",
+                (username, day, Jsonb(items), Jsonb(weather), note, shuffles),
+            )
+            row = {'day': day, 'items': items, 'weather': weather, 'note': note,
+                   'shuffles': shuffles, 'worn': bool(stored and stored['worn'])}
+        conn.commit()
+        return jsonify(_daily_response(row, pieces_by_id, wardrobe, profile)), 200
+    except Exception:
+        if conn:
+            conn.rollback()
+        logger.exception("Building the daily outfit failed")
+        return jsonify({'error': "Could not build today's outfit."}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@outfits_bp.route('/outfits/daily/wear', methods=['POST'])
+@require_auth
+def wear_daily():
+    """Mark today's pick as worn (once a day)."""
+    username = get_current_user().username
+    day = progress.today()
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE daily_outfits SET worn_at = now()
+                   WHERE username = %s AND day = %s AND worn_at IS NULL RETURNING 1""",
+                (username, day),
+            )
+            if cur.fetchone():
+                awards = progress.award(cur, username, 'outfit_worn')
+            else:
+                if not _stored_daily(cur, username, day):
+                    return jsonify({'error': "There's no outfit picked for today yet."}), 404
+                awards = []
+        conn.commit()
+        return jsonify({'worn': True, 'awards': awards}), 200
+    except Exception:
+        if conn:
+            conn.rollback()
+        logger.exception("Logging the daily outfit failed")
         return jsonify({'error': 'Could not log that. Please try again.'}), 500
     finally:
         if conn:

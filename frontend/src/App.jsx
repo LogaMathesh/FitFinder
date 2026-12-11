@@ -25,6 +25,7 @@ import { ToastProvider } from './components/Toast';
 // Pages are loaded on demand, so a visitor only downloads what they open.
 const Home = lazy(() => import('./pages/Home'));
 const Lookbook = lazy(() => import('./pages/Lookbook'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 const About = lazy(() => import('./pages/About'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
@@ -156,7 +157,10 @@ function App() {
               <UsageProvider key={user || 'signed-out'} user={user}>
                 <Suspense fallback={<PageLoading />}>
                   <Routes>
-                    <Route path="/" element={<Home user={user} quizSkipped={quizSkipped} />} />
+                    <Route
+                      path="/"
+                      element={user ? <Dashboard user={user} quizSkipped={quizSkipped} /> : <Home user={user} />}
+                    />
                     <Route path="/about" element={<About />} />
 
                     <Route

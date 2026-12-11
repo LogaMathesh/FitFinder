@@ -52,6 +52,13 @@ export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(DISPLAY_NAME_KEY);
   localStorage.removeItem(ONBOARDING_KEY);
+  // Weather location choice and cached weather belong to the signed-in user too.
+  localStorage.removeItem('fitfinder_use_location');
+  try {
+    sessionStorage.removeItem('fitfinder_weather');
+  } catch {
+    // ignore
+  }
   try {
     const keys = [];
     for (let i = 0; i < localStorage.length; i += 1) keys.push(localStorage.key(i));

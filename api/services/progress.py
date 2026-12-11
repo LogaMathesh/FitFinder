@@ -32,7 +32,6 @@ KINDS = {
     "outfit_saved": {"xp": 20, "daily_cap": 3, "label": "Outfit saved"},
     "outfit_worn": {"xp": 15, "daily_cap": 1, "label": "Outfit worn"},
     "idea_like": {"xp": 2, "daily_cap": 10, "label": "Idea rated"},
-    "daily_outfit": {"xp": 5, "daily_cap": 1, "label": "Checked today's outfit"},
 }
 
 # Shown in this order. Each badge's rule reads the stats from _stats().

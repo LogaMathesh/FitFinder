@@ -12,8 +12,6 @@
 Paste backend variables into Render under Web Service > Environment:
 
 - `SUPABASE_DB_URL`: Supabase Project Settings > Database > Connection string > Transaction pooler or Session pooler. Include `?sslmode=require`.
-- `SUPABASE_URL`: Supabase Project Settings > API > Project URL.
-- `SUPABASE_ANON_KEY`: Supabase Project Settings > API > anon public key.
 - `CLOUDINARY_CLOUD_NAME`: Cloudinary Dashboard > Cloud name.
 - `CLOUDINARY_API_KEY`: Cloudinary Dashboard > API key.
 - `CLOUDINARY_API_SECRET`: Cloudinary Dashboard > API secret.
@@ -26,7 +24,9 @@ Paste backend variables into Render under Web Service > Environment:
 - `GOOGLE_CLIENT_ID`: OAuth 2.0 client ID from Google Cloud Console.
 - `GOOGLE_CLIENT_SECRET`: OAuth 2.0 client secret from Google Cloud Console.
 - `GOOGLE_REDIRECT_URI`: Exact callback URI registered in Google Cloud Console, for example `https://fitfinder-api.onrender.com/auth/google/callback`.
-- `RATE_LIMIT_WINDOW_MINUTES`, `CHATBOT_RATE_LIMIT`, `IDEA_SEARCH_RATE_LIMIT` (optional): per-user limits on the paid endpoints. Defaults: 5 chatbot queries and 2 idea searches per user per rolling 30 minutes.
+- `RATE_LIMIT_WINDOW_MINUTES`, `CHATBOT_RATE_LIMIT`, `IDEA_SEARCH_RATE_LIMIT`, `CLASSIFY_RATE_LIMIT` (optional): per-user limits on the paid endpoints. Defaults: 5 chatbot queries, 2 idea searches and 30 image uploads per user per rolling 30 minutes.
+- `AUTH_RATE_WINDOW_MINUTES`, `LOGIN_FAILURE_LIMIT`, `SIGNUP_LIMIT` (optional): per-IP limits on sign-in. Defaults: 10 failed logins (or failed Google sign-ins) and 10 signups per IP per 15 minutes.
+- `TRUSTED_PROXY_COUNT` (optional, default 1): how many proxies in front of the API add `X-Forwarded-For`. Render adds one. Set it to 0 if the API is reached directly, or clients could fake their IP to dodge the sign-in limits.
 - `DB_POOL_MAX_IDLE` (optional, default 4): database connections each worker keeps open for reuse, so requests skip the slow connect to Supabase. With 2 gunicorn workers that is at most 8 idle connections, well within the free tier.
 
 Paste frontend variables into Vercel under Project Settings > Environment Variables:
@@ -41,8 +41,8 @@ Paste frontend variables into Vercel under Project Settings > Environment Variab
 2. Open SQL Editor and run `supabase_schema.sql`.
 3. Copy the pooled database connection string into `SUPABASE_DB_URL`.
    - **Existing database:** if the schema was created before rate limiting was added, run the `api_usage` block (section 6 of `supabase_schema.sql`) once in the SQL Editor. Without that table, `/chatbot/query`, `/search-ideas` and `/usage` return 500.
-4. Use the anon key only for public frontend Supabase clients. This app currently uses Flask for database access, so keep database credentials on the backend only.
-5. **Existing database:** re-run the updated `supabase_schema.sql` to add the nullable Google identity fields and one-time OAuth code table. It is safe to re-run on an existing schema.
+4. The app reaches the database only through Flask, so keep database credentials on the backend only.
+5. **Existing database:** re-run the updated `supabase_schema.sql` whenever it changes. It is safe to re-run on an existing schema, and it adds the tables and columns newer features need: sign-in limits (`auth_attempts`), the style quiz status columns on `user_profiles`, streaks and badges (`user_activity`, `user_badges`), the lookbook (`outfits`, `outfit_items`, `outfit_wears`) and the Outfit of the Day (`daily_outfits`). Until it has run, those features return 500.
 
 ## Google OAuth Setup
 
@@ -105,4 +105,5 @@ The callback uses Authlib's OpenID Connect state and ID-token validation. Only a
 - Cloudinary upload preset is unsigned but restricted to image uploads.
 - Gemini and SerpAPI keys exist only on the backend.
 - `VITE_API_URL` points to the live backend.
+- `supabase_schema.sql` re-run after pulling schema changes.
 - Upload flow works: browser uploads to Cloudinary, frontend sends `secure_url` to Flask, Flask analyzes with Gemini, result saves in Supabase, frontend renders result.

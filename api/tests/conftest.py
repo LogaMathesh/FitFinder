@@ -57,7 +57,7 @@ os.environ.update({
 
 API_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_FILE = API_DIR.parent / "supabase_schema.sql"
-TABLES = ["outfit_wears", "outfit_items", "outfits", "user_badges", "user_activity", "auth_attempts", "api_usage", "user_interactions", "search_logs", "uploads", "user_profiles", "users"]
+TABLES = ["daily_outfits", "outfit_wears", "outfit_items", "outfits", "user_badges", "user_activity", "auth_attempts", "api_usage", "user_interactions", "search_logs", "uploads", "user_profiles", "users"]
 
 
 # --- Database --------------------------------------------------------------
