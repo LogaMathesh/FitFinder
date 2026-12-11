@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   History,
+  LayoutGrid,
   LogIn,
   LogOut,
   Menu,
@@ -59,6 +60,7 @@ export default function Header({ user, handleLogout }) {
         { path: '/profile', label: 'Profile', icon: User },
         { path: '/upload', label: 'Upload', icon: UploadCloud },
         { path: '/history', label: 'History', icon: History },
+        { path: '/lookbook', label: 'Lookbook', icon: LayoutGrid },
         { path: '/chatbot', label: 'Chatbot', icon: MessageCircle },
         { path: '/idea-search', label: 'Dress Ideas', icon: Sparkles },
       ]

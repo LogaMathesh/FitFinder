@@ -123,6 +123,32 @@ CREATE TABLE IF NOT EXISTS user_badges (
     PRIMARY KEY (username, badge)
 );
 
+-- 10. Lookbook: saved outfits, the pieces in each slot, and the days they were worn
+CREATE TABLE IF NOT EXISTS outfits (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    occasion VARCHAR(50),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS outfits_username_time ON outfits (username, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS outfit_items (
+    outfit_id INTEGER NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
+    upload_id INTEGER NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+    slot VARCHAR(20) NOT NULL,
+    PRIMARY KEY (outfit_id, slot)
+);
+CREATE INDEX IF NOT EXISTS outfit_items_upload ON outfit_items (upload_id);
+
+CREATE TABLE IF NOT EXISTS outfit_wears (
+    outfit_id INTEGER NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
+    worn_on DATE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (outfit_id, worn_on)
+);
+
 -- Lookups by owner
 CREATE INDEX IF NOT EXISTS uploads_username_time ON uploads (username, uploaded_at DESC);
 CREATE INDEX IF NOT EXISTS user_interactions_username_time ON user_interactions (username, created_at DESC);

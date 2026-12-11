@@ -24,6 +24,7 @@ import { ToastProvider } from './components/Toast';
 
 // Pages are loaded on demand, so a visitor only downloads what they open.
 const Home = lazy(() => import('./pages/Home'));
+const Lookbook = lazy(() => import('./pages/Lookbook'));
 const About = lazy(() => import('./pages/About'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
@@ -169,6 +170,7 @@ function App() {
 
                     <Route path="/upload" element={guard(<Upload />)} />
                     <Route path="/history" element={guard(<History username={user} />)} />
+                    <Route path="/lookbook" element={guard(<Lookbook />)} />
                     <Route path="/profile" element={guard(<Profile username={user} quizSkipped={quizSkipped} />)} />
                     <Route
                       path="/onboarding"
