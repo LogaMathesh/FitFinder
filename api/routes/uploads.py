@@ -1,12 +1,12 @@
-import datetime
 import hashlib
-import logging
-from flask import Blueprint, jsonify
-from database import get_connection
-from request_utils import json_object, parse_id
-from security import get_current_user, require_auth
-from services.gemini_service import analyze_dress_image_url
 import json
+import logging
+from flask import Blueprint, current_app, jsonify
+import rate_limit
+from database import get_connection
+from request_utils import cloudinary_image_url, json_object, parse_id
+from security import get_current_user, require_auth
+from services.gemini_service import GeminiError, analyze_dress_image_url
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +27,14 @@ def classify():
     if data is None:
         return jsonify({'error': 'Missing JSON body'}), 400
 
-    image_url = data.get('image_url')
+    raw_url = data.get('image_url')
     username = get_current_user().username
 
-    if not isinstance(image_url, str) or not image_url.strip():
+    if not isinstance(raw_url, str) or not raw_url.strip():
         return jsonify({'error': 'image_url missing'}), 400
+    image_url = cloudinary_image_url(raw_url, current_app.config.get('CLOUDINARY_CLOUD_NAME'))
+    if image_url is None:
+        return jsonify({'error': 'image_url must be an image uploaded to FitFinder\'s Cloudinary'}), 400
 
     # MD5 hash of URL to check for duplicate (since we don't have file bytes)
     image_hash = hashlib.md5(image_url.encode('utf-8')).hexdigest()
@@ -41,35 +44,51 @@ def classify():
     try:
         conn = get_connection()
         cur = conn.cursor()
-
         cur.execute(
             "SELECT image_path, position, style, color FROM uploads WHERE username = %s AND md5_hash = %s",
             (username, image_hash)
         )
         existing = cur.fetchone()
-        if existing:
-            return jsonify({
-                'position': existing[1], 'style': existing[2], 'color': existing[3],
-                'message': 'Duplicate image already uploaded.', 'image_url': existing[0]
-            })
+    except Exception:
+        logger.exception("Classify duplicate check failed")
+        return jsonify({'error': 'Unable to save this image. Please try again.'}), 500
+    finally:
+        # Do not hold a database connection while the image is downloaded and analyzed.
+        _close(conn, cur)
+        conn = cur = None
 
-        # Call Gemini API with the URL
+    if existing:
+        return jsonify({
+            'position': existing[1], 'style': existing[2], 'color': existing[3],
+            'message': 'Duplicate image already uploaded.', 'image_url': existing[0]
+        })
+
+    limited, _usage = rate_limit.consume("classify")
+    if limited:
+        return limited
+
+    try:
         metadata = analyze_dress_image_url(image_url)
+    except GeminiError:
+        logger.warning("Image analysis failed for an upload")
+        return jsonify({'error': 'We could not analyze this image. Please try again.'}), 502
 
-        # Map back to legacy fields
-        position = metadata.get("category", "upper")
-        style = metadata.get("style", "casual")
-        color = metadata.get("primary_color", "black")
+    position = _clean_tag(metadata.get("category"), "upper")
+    style = _clean_tag(metadata.get("style"), "casual")
+    color = _clean_tag(metadata.get("primary_color"), "black")
 
-        gemini_metadata_json = json.dumps(metadata)
-
+    try:
+        conn = get_connection()
+        cur = conn.cursor()
         cur.execute(
-            "INSERT INTO uploads (username, image_path, position, style, color, md5_hash, uploaded_at, gemini_metadata) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (username, image_url, position, style, color, image_hash, datetime.datetime.now(), gemini_metadata_json)
+            """INSERT INTO uploads (username, image_path, position, style, color, md5_hash, gemini_metadata)
+               VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+            (username, image_url, position, style, color, image_hash, json.dumps(metadata))
         )
+        upload_id = cur.fetchone()[0]
         conn.commit()
-
-        return jsonify({'position': position, 'style': style, 'color': color, 'image_url': image_url})
+        return jsonify({'id': upload_id, 'position': position, 'style': style, 'color': color,
+                        'image_url': image_url})
     except Exception:
         if conn:
             conn.rollback()
@@ -77,6 +96,13 @@ def classify():
         return jsonify({'error': 'Unable to save this image. Please try again.'}), 500
     finally:
         _close(conn, cur)
+
+
+def _clean_tag(value, default):
+    """A short lower-case tag from Gemini output (the columns are VARCHAR(100))."""
+    if not isinstance(value, str) or not value.strip():
+        return default
+    return value.strip().lower()[:100]
 
 
 @uploads_bp.route('/history', methods=['GET'])
@@ -95,7 +121,7 @@ def get_history():
                    uploaded_at, favorite
             FROM uploads
             WHERE username = %s
-            ORDER BY uploaded_at DESC
+            ORDER BY uploaded_at DESC NULLS LAST, id DESC
             """,
             (username,)
         )
@@ -108,7 +134,7 @@ def get_history():
             'position': u[2],
             'style': u[3],
             'color': u[4],
-            'uploaded_at': u[5].isoformat(),
+            'uploaded_at': u[5].isoformat() if u[5] else None,
             'favorite': u[6] if u[6] is not None else False
         } for u in uploads]
 
@@ -159,8 +185,9 @@ def delete_upload():
 def get_suggestions():
     data = json_object()
     destination = data.get('destination') if data is not None else None
-    if not isinstance(destination, str) or not destination:
+    if not isinstance(destination, str) or not destination.strip() or len(destination) > 100:
         return jsonify({'error': 'destination is required'}), 400
+    destination = destination.strip().lower()
     username = get_current_user().username
 
     conn = None
@@ -168,12 +195,23 @@ def get_suggestions():
     try:
         conn = get_connection()
         cur = conn.cursor()
+        # Match the style tag or any occasion Gemini gave the item, ignoring case.
         cur.execute("""
-            SELECT DISTINCT ON (md5_hash) image_path, uploaded_at, style, position, md5_hash
-            FROM uploads
-            WHERE style = %s AND username = %s
-            ORDER BY md5_hash, uploaded_at DESC
-        """, (destination, username))
+            SELECT image_path, uploaded_at, style, position FROM (
+                SELECT DISTINCT ON (md5_hash) image_path, uploaded_at, style, position, id
+                FROM uploads
+                WHERE username = %s
+                  AND (LOWER(style) = %s
+                       OR EXISTS (
+                           SELECT 1 FROM jsonb_array_elements_text(
+                               CASE WHEN jsonb_typeof(gemini_metadata->'occasion') = 'array'
+                                    THEN gemini_metadata->'occasion' ELSE '[]'::jsonb END
+                           ) AS occasion
+                           WHERE LOWER(occasion) = %s))
+                ORDER BY md5_hash, uploaded_at DESC NULLS LAST
+            ) matches
+            ORDER BY uploaded_at DESC NULLS LAST, id DESC
+        """, (username, destination, destination))
 
         results = cur.fetchall()
     except Exception:
@@ -184,7 +222,7 @@ def get_suggestions():
 
     suggestions = [{
         'image_url': r[0],
-        'uploaded_at': r[1], 'style': r[2], 'position': r[3]
+        'uploaded_at': r[1].isoformat() if r[1] else None, 'style': r[2], 'position': r[3]
     } for r in results]
 
     return jsonify({'suggestions': suggestions})

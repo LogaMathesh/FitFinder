@@ -141,6 +141,7 @@ def test_usage_starts_full(client, alice):
     assert res.get_json() == {
         "chatbot": {"limit": 5, "used": 0, "remaining": 5, "reset_in_seconds": None},
         "idea_search": {"limit": 2, "used": 0, "remaining": 2, "reset_in_seconds": None},
+        "classify": {"limit": 30, "used": 0, "remaining": 30, "reset_in_seconds": None},
     }
 
 

@@ -44,6 +44,9 @@ Below is the user's query and a list of JSON objects representing their wardrobe
 
 Query: "{query}"
 
+The user's self-reported style preferences (use them only to break ties between equally good matches):
+{taste}
+
 Wardrobe Items:
 {wardrobe_items}
 
@@ -55,14 +58,6 @@ Example valid response:
   "https://res.cloudinary.com/example/image/upload/file2.jpg"
 ]
 Do not include any other text, markdown, or explanations. Only the raw JSON array.
-"""
-
-OUTFIT_RECOMMENDATION_PROMPT = """
-You are a personal AI stylist. Please provide outfit recommendations based on the following context:
-Context:
-{context}
-
-Provide your recommendations strictly as a JSON object containing a "recommendation" field with a string explanation, and a "suggested_items" array of strings.
 """
 
 # Recommendation Engine V2.1

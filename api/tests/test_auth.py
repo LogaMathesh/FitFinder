@@ -277,11 +277,12 @@ def test_google_callback_creates_account_and_exchanges_single_use_code(
     assert replay.status_code == 400
 
 
-def test_google_callback_links_existing_username_email_account(
+def test_google_callback_links_account_with_matching_stored_email(
     client, app, app_modules, monkeypatch, db
 ):
     email = "alice@example.com"
-    user_id = db.create_user(email)
+    user_id = db.create_user("alice")
+    db.query("UPDATE users SET email = %s WHERE id = %s", (email, user_id))
     install_fake_google(
         app, app_modules.auth, monkeypatch,
         userinfo={"sub": "google-alice", "email": email, "email_verified": True},
@@ -297,6 +298,26 @@ def test_google_callback_links_existing_username_email_account(
     assert db.query("SELECT email, google_sub FROM users WHERE id = %s", (user_id,)) == [
         (email, "google-alice")
     ]
+
+
+def test_google_login_never_links_to_an_account_whose_username_is_the_email(
+    client, app, app_modules, monkeypatch, db
+):
+    """Someone who registered the victim's email as a username must not get their Google login."""
+    victim_email = "victim@example.com"
+    squatter_id = db.create_user(victim_email)
+    install_fake_google(
+        app, app_modules.auth, monkeypatch,
+        userinfo={"sub": "google-victim", "email": victim_email, "email_verified": True},
+    )
+
+    callback = client.get("/auth/google/callback")
+
+    assert oauth_fragment_values(callback) == {"oauth_error": ["account_conflict"]}
+    assert db.query("SELECT email, google_sub FROM users WHERE id = %s", (squatter_id,)) == [
+        (None, None)
+    ]
+    assert db.query("SELECT count(*) FROM oauth_login_codes") == [(0,)]
 
 
 def test_google_callback_rejects_unverified_email(
@@ -405,3 +426,51 @@ def test_signup_and_login_reject_non_json_body_with_400(client, db, path):
     res = client.post(path, data="username=alice", content_type="application/x-www-form-urlencoded")
 
     assert res.status_code == 400
+
+
+# --- Sign-in rate limits ------------------------------------------------------
+def test_repeated_failed_logins_are_throttled_per_ip(client, app, db):
+    app.config["LOGIN_FAILURE_LIMIT"] = 3
+    db.create_user("alice")
+
+    statuses = [
+        client.post("/login", json={"username": "alice", "password": "wrong"}).status_code
+        for _ in range(4)
+    ]
+    blocked = client.post("/login", json={"username": "alice", "password": DEFAULT_PASSWORD})
+
+    assert statuses == [401, 401, 401, 429]
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+
+def test_successful_logins_do_not_count_towards_the_limit(client, app, db):
+    app.config["LOGIN_FAILURE_LIMIT"] = 2
+    db.create_user("alice")
+
+    for _ in range(4):
+        assert client.post(
+            "/login", json={"username": "alice", "password": DEFAULT_PASSWORD}
+        ).status_code == 200
+
+
+def test_signups_are_throttled_per_ip(client, app, db):
+    app.config["SIGNUP_LIMIT"] = 2
+
+    statuses = [
+        client.post("/signup", json={"username": f"user{i}", "password": DEFAULT_PASSWORD}).status_code
+        for i in range(3)
+    ]
+
+    assert statuses == [200, 200, 429]
+    assert db.query("SELECT count(*) FROM users") == [(2,)]
+
+
+def test_failed_login_limit_is_per_client_ip(client, app, db):
+    app.config["LOGIN_FAILURE_LIMIT"] = 1
+    db.create_user("alice")
+    wrong = {"username": "alice", "password": "wrong"}
+
+    assert client.post("/login", json=wrong, environ_base={"REMOTE_ADDR": "10.0.0.1"}).status_code == 401
+    assert client.post("/login", json=wrong, environ_base={"REMOTE_ADDR": "10.0.0.1"}).status_code == 429
+    assert client.post("/login", json=wrong, environ_base={"REMOTE_ADDR": "10.0.0.2"}).status_code == 401

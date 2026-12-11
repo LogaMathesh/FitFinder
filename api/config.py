@@ -21,6 +21,13 @@ class Config:
     RATE_LIMIT_WINDOW_MINUTES = int(os.environ.get("RATE_LIMIT_WINDOW_MINUTES", 30))
     CHATBOT_RATE_LIMIT = int(os.environ.get("CHATBOT_RATE_LIMIT", 5))
     IDEA_SEARCH_RATE_LIMIT = int(os.environ.get("IDEA_SEARCH_RATE_LIMIT", 2))
+    CLASSIFY_RATE_LIMIT = int(os.environ.get("CLASSIFY_RATE_LIMIT", 30))
+    # Per-IP limits on the sign-in endpoints (failed logins, signups, code exchanges).
+    AUTH_RATE_WINDOW_MINUTES = int(os.environ.get("AUTH_RATE_WINDOW_MINUTES", 15))
+    LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", 10))
+    SIGNUP_LIMIT = int(os.environ.get("SIGNUP_LIMIT", 10))
+    # Proxies in front of the app (Render adds one) whose X-Forwarded-For is trusted.
+    TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", 1))
     MAX_CONTENT_LENGTH = int(os.environ.get("MAX_CONTENT_LENGTH", 8 * 1024 * 1024))
     FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
     SESSION_COOKIE_HTTPONLY = True
@@ -32,8 +39,6 @@ class Config:
         if origin.strip()
     ]
     SUPABASE_DB_URL = os.environ.get("SUPABASE_DB_URL")
-    SUPABASE_URL = os.environ.get("SUPABASE_URL")
-    SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY")
     CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME")
     CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY")
     CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET")

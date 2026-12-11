@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 ACTIONS = {
     "chatbot": ("CHATBOT_RATE_LIMIT", "chats"),
     "idea_search": ("IDEA_SEARCH_RATE_LIMIT", "idea searches"),
+    "classify": ("CLASSIFY_RATE_LIMIT", "image uploads"),
 }
 
 

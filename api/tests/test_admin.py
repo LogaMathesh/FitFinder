@@ -55,9 +55,10 @@ def test_admin_can_check_and_clean_duplicates(client, db, admin, duplicate_rows)
     cleaned = client.post("/clean-duplicates", headers=admin.headers)
 
     assert checked.status_code == 200
-    assert checked.get_json()["duplicates"] == [{"image_path": IMG, "count": 3}]
+    assert checked.get_json()["duplicates"] == [{"username": "alice", "image_path": IMG, "count": 2}]
     assert cleaned.status_code == 200
-    assert [db.upload(i) is not None for i in duplicate_rows] == [False, False, True]
+    # Alice's older copy goes; Bob's copy of the same image is his own and stays.
+    assert [db.upload(i) is not None for i in duplicate_rows] == [False, True, True]
 
 
 def test_admin_can_backfill_a_users_images(client, db, admin, alice, external_services):

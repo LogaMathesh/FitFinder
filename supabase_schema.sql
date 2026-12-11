@@ -85,3 +85,16 @@ CREATE TABLE IF NOT EXISTS api_usage (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS api_usage_user_action_time ON api_usage (username, action, created_at);
+
+-- 7. Sign-in attempt log (per-IP limits on /login, /signup, /auth/google/exchange)
+CREATE TABLE IF NOT EXISTS auth_attempts (
+    id BIGSERIAL PRIMARY KEY,
+    key VARCHAR(255) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auth_attempts_key_time ON auth_attempts (key, created_at);
+
+-- Lookups by owner
+CREATE INDEX IF NOT EXISTS uploads_username_time ON uploads (username, uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS user_interactions_username_time ON user_interactions (username, created_at DESC);
+CREATE INDEX IF NOT EXISTS search_logs_username_time ON search_logs (username, created_at DESC);

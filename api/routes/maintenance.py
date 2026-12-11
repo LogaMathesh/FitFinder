@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify
 from database import get_connection
 from request_utils import json_object
 from security import require_admin
+from routes.uploads import _clean_tag
 from services.gemini_service import analyze_dress_image_url
 
 logger = logging.getLogger(__name__)
@@ -27,9 +28,9 @@ def check_duplicates():
         conn = get_connection()
         cur = conn.cursor()
         cur.execute("""
-            SELECT image_path, COUNT(*) as count
+            SELECT username, image_path, COUNT(*) as count
             FROM uploads
-            GROUP BY image_path
+            GROUP BY username, image_path
             HAVING COUNT(*) > 1
             ORDER BY count DESC
         """)
@@ -38,7 +39,7 @@ def check_duplicates():
         if duplicates:
             return jsonify({
                 'status': 'found',
-                'duplicates': [{'image_path': d[0], 'count': d[1]} for d in duplicates]
+                'duplicates': [{'username': d[0], 'image_path': d[1], 'count': d[2]} for d in duplicates]
             })
         else:
             return jsonify({'status': 'clean', 'message': 'No duplicates found'})
@@ -60,9 +61,10 @@ def clean_duplicates():
         cur.execute("""
             DELETE FROM uploads
             WHERE id NOT IN (
+                -- Duplicates are per user: two people may save the same image.
                 SELECT MAX(id)
                 FROM uploads
-                GROUP BY image_path
+                GROUP BY username, image_path
             )
         """)
         deleted_count = cur.rowcount
@@ -104,6 +106,7 @@ def index_existing_images():
             (target_username,)
         )
         uploads = cur.fetchall()
+        conn.commit()  # end the read transaction before the slow Gemini calls
 
         indexed_count = 0
         errors = []
@@ -111,9 +114,9 @@ def index_existing_images():
         for upload_id, image_url in uploads:
             try:
                 metadata = analyze_dress_image_url(image_url)
-                position = metadata.get("category", "upper")
-                style = metadata.get("style", "casual")
-                color = metadata.get("primary_color", "black")
+                position = _clean_tag(metadata.get("category"), "upper")
+                style = _clean_tag(metadata.get("style"), "casual")
+                color = _clean_tag(metadata.get("primary_color"), "black")
                 gemini_metadata_json = json.dumps(metadata)
 
                 cur.execute(

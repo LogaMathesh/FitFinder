@@ -12,6 +12,7 @@ from authlib.integrations.flask_client import OAuth
 from authlib.jose.errors import JoseError
 from flask import Blueprint, current_app, jsonify, redirect, request, session
 from werkzeug.security import generate_password_hash, check_password_hash
+import auth_throttle
 from database import get_connection
 from request_utils import json_object
 from security import create_access_token, token_lifetime_seconds
@@ -119,12 +120,15 @@ def _resolve_google_user(sub, email):
                 conn.commit()
                 return linked_user, False
 
+            # Link only through an email address stored on the account. A username
+            # that merely looks like this email proves nothing: anyone can sign up
+            # with it, and linking it would hand them this Google user's account.
             cur.execute(
                 """SELECT id, username, google_sub
                    FROM users
-                   WHERE LOWER(email) = %s OR LOWER(username) = %s
+                   WHERE LOWER(email) = %s
                    FOR UPDATE""",
-                (email, email),
+                (email,),
             )
             matches = cur.fetchall()
             if len(matches) > 1:
@@ -193,6 +197,10 @@ def signup():
         return jsonify({"error": "Username and password are required"}), 400
     username, password = credentials
 
+    throttled = auth_throttle.blocked("signup")
+    if throttled:
+        return throttled
+
     conn = None
     cur = None
     try:
@@ -205,6 +213,7 @@ def signup():
         )
         user_id = cur.fetchone()[0]
         conn.commit()
+        auth_throttle.record("signup")
         return jsonify({
             "message": "Signup successful",
             "user": username,
@@ -234,6 +243,10 @@ def login():
         return jsonify({"error": "Username and password are required"}), 400
     username, password = credentials
 
+    throttled = auth_throttle.blocked("login_failure")
+    if throttled:
+        return throttled
+
     conn = None
     cur = None
     try:
@@ -250,6 +263,7 @@ def login():
                 "expires_in": token_lifetime_seconds(),
             }), 200
         else:
+            auth_throttle.record("login_failure")
             return jsonify({"error": "Invalid credentials"}), 401
     except Exception:
         if conn:
@@ -332,6 +346,10 @@ def exchange_google_code():
     if not isinstance(code, str) or not code or len(code) > 128:
         return jsonify({"error": "Invalid or expired Google login code"}), 400
 
+    throttled = auth_throttle.blocked("oauth_exchange_failure")
+    if throttled:
+        return throttled
+
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
     conn = None
     try:
@@ -346,6 +364,7 @@ def exchange_google_code():
             result = cur.fetchone()
             if not result:
                 conn.rollback()
+                auth_throttle.record("oauth_exchange_failure")
                 return jsonify({"error": "Invalid or expired Google login code"}), 400
             user_id, onboarding_required = result
             cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
