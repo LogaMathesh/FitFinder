@@ -1,7 +1,8 @@
 import logging
 from flask import Blueprint, jsonify
 import rate_limit
-from services.gemini_service import suggest_matching_items
+from services.gemini_service import GeminiError, suggest_matching_items
+from services.taste_profile import load_taste_profile, taste_prompt_text
 from database import get_connection
 from request_utils import json_object
 from security import get_current_user, require_auth
@@ -10,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 # Create blueprint for chatbot routes
 chatbot_bp = Blueprint('chatbot', __name__)
+
+MAX_QUERY_LENGTH = 500
 
 @chatbot_bp.route('/chatbot/query', methods=['POST'])
 @require_auth
@@ -24,6 +27,8 @@ def chatbot_query():
     if not isinstance(query_text, str) or not query_text.strip():
         return jsonify({'error': 'Query text required'}), 400
     query_text = query_text.strip()
+    if len(query_text) > MAX_QUERY_LENGTH:
+        return jsonify({'error': f'Please keep your question under {MAX_QUERY_LENGTH} characters'}), 400
 
     limited, usage = rate_limit.consume("chatbot")
     if limited:
@@ -35,6 +40,7 @@ def chatbot_query():
             cur = conn.cursor()
             cur.execute("SELECT image_path, style, color, position, gemini_metadata FROM uploads WHERE username = %s", (username,))
             rows = cur.fetchall()
+            taste_text = taste_prompt_text(load_taste_profile(cur, username))
             cur.close()
         finally:
             conn.close()
@@ -60,8 +66,12 @@ def chatbot_query():
                 'usage': usage
             }), 200
 
-        # Ask Gemini to rank items
-        matched_urls = suggest_matching_items(query_text, wardrobe_items)
+        # Ask Gemini to rank items. A Gemini failure is a 502, which refunds the credit.
+        try:
+            matched_urls = suggest_matching_items(query_text, wardrobe_items, taste_text=taste_text)
+        except GeminiError:
+            logger.warning("Wardrobe matching failed")
+            return jsonify({'error': 'The stylist is unavailable right now. Please try again.'}), 502
 
         formatted_results = []
         for url in matched_urls:

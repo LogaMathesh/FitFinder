@@ -397,3 +397,149 @@ main {
     border-radius: 10px;
   }
 }
+
+/* --- Shared page states ------------------------------------------------ */
+.not-found,
+.page-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 520px;
+  margin: 4rem auto;
+  text-align: center;
+}
+
+.not-found-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  color: var(--primary-color);
+  background: var(--bg-tertiary);
+  border-radius: 50%;
+}
+
+.not-found h1 {
+  font-size: 1.9rem;
+  letter-spacing: -0.02em;
+}
+
+.not-found p {
+  color: var(--text-secondary);
+}
+
+.not-found-link {
+  margin-top: 0.5rem;
+  padding: 0.7rem 1.4rem;
+  color: #fff;
+  background: var(--primary-gradient);
+  border-radius: 999px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.page-loading-dots {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.page-loading-dots span {
+  width: 10px;
+  height: 10px;
+  background: var(--primary-color);
+  border-radius: 50%;
+  opacity: 0.35;
+  animation: page-loading-pulse 1s infinite ease-in-out;
+}
+
+.page-loading-dots span:nth-child(2) { animation-delay: 0.15s; }
+.page-loading-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes page-loading-pulse {
+  50% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-loading-dots span { animation: none; opacity: 0.7; }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* "Finish your Style DNA" reminder, shown on Home and Profile after a skip */
+.quiz-reminder {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 1100px;
+  margin: 1rem auto;
+  padding: 0.9rem 1.1rem;
+  border: 2px solid #c7c4f8;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f5f3ff, #fdf2f8);
+  color: #1e1b4b;
+}
+
+.quiz-reminder-emoji {
+  font-size: 2rem;
+}
+
+.quiz-reminder > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.quiz-reminder p {
+  margin: 0.15rem 0 0;
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+
+.quiz-reminder-btn {
+  flex: 0 0 auto;
+  padding: 0.65rem 1.1rem;
+  border-radius: 12px;
+  background: #4f46e5;
+  box-shadow: 0 4px 0 #3730a3;
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.quiz-reminder-btn:hover {
+  transform: translateY(-1px);
+}
+
+.quiz-reminder-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #3730a3;
+}
+
+.quiz-reminder-btn:focus-visible {
+  outline: 3px solid rgba(79, 70, 229, 0.35);
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .quiz-reminder {
+    flex-wrap: wrap;
+    margin: 0.75rem;
+  }
+
+  .quiz-reminder-btn {
+    width: 100%;
+    text-align: center;
+  }
+}

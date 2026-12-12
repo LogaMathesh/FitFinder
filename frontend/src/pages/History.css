@@ -15,14 +15,14 @@
 }
 
 .history-heading {
-  color: white;
+  color: var(--text-primary);
 }
 
 .history-eyebrow,
 .filter-panel-kicker {
   display: block;
   margin-bottom: 0.35rem;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--primary-color);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -31,7 +31,7 @@
 
 .history-title {
   margin: 0;
-  color: white;
+  color: var(--text-primary);
   font-size: 2.75rem;
   font-weight: 800;
   line-height: 1;
@@ -205,7 +205,7 @@
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 0.85rem;
-  color: white;
+  color: var(--text-primary);
 }
 
 .style-title {
@@ -416,4 +416,80 @@
   .upload-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.style-count {
+  color: var(--text-secondary);
+}
+
+.history-skeleton {
+  height: 260px;
+  border-radius: var(--border-radius);
+  background: linear-gradient(90deg, #eef2ff 0%, #f8fafc 50%, #eef2ff 100%);
+  background-size: 200% 100%;
+  animation: history-shimmer 1.2s infinite linear;
+}
+
+@keyframes history-shimmer {
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-skeleton { animation: none; }
+}
+
+.history-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  color: var(--error-color);
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  border-radius: var(--border-radius-sm);
+}
+
+.history-error button,
+.delete-confirm button {
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.history-error button {
+  color: #fff;
+  background: var(--error-color);
+  border: none;
+}
+
+.delete-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.delete-confirm .delete-yes {
+  color: #fff;
+  background: var(--error-color);
+  border: none;
+}
+
+.delete-confirm .delete-no {
+  color: var(--text-primary);
+  background: #f1f5f9;
+  border: 1px solid #d7dce8;
+}
+
+.filter-button:focus-visible,
+.favorite-button:focus-visible,
+.delete-button:focus-visible,
+.reset-filter-button:focus-visible {
+  outline: 3px solid rgba(79, 70, 229, 0.45);
+  outline-offset: 2px;
 }

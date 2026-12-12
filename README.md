@@ -16,6 +16,13 @@ FitFinder is a full-stack application split between:
 
 This README focuses on the request lifecycle, the data model, and the reasons behind current storage and design decisions.
 
+### Personal style features
+
+- **Style Quiz** (`/onboarding`, `frontend/src/pages/StyleQuiz/`): new users get a short, game-like quiz right after signup, one question per screen (this-or-that duels, a vibe swipe deck, colour palettes, emoji tiles and sliders). It ends with a "Style DNA" result. Questions, options and scoring live in `api/data/style_quiz.json`, which both the API and the frontend (Vite alias `@quiz`) read. The answers drive idea search, the chatbot and the daily outfit (`api/services/taste_profile.py`). Users can skip it, finish later, or retake it from Profile.
+- **Streaks, XP and badges** (`api/services/progress.py`, `GET /me/progress`): uploads, idea likes, saved and worn outfits and the quiz earn XP (capped per day) and count toward a daily streak on the user's own calendar date. Responses carry `awards`, which the frontend shows as toasts.
+- **Lookbook** (`/lookbook`, `api/routes/outfits.py`): build outfits from your own uploads on a slot board, save them, and log what you wear.
+- **Outfit of the Day** (signed-in home page, `POST /outfits/daily`): a rule-based pick from the wardrobe, matched to the weather and the user's taste, stable for the day with up to 3 shuffles. The browser gets live weather straight from Open-Meteo only if the user allows location; the location never reaches the API.
+
 ---
 
 ## Architecture Summary
@@ -337,6 +344,19 @@ Routes in `api/routes/maintenance.py` provide cleanup and metadata indexing util
 - and cleanup utilities
 
 That is fine for a small app, but for scaling you should split into services.
+
+---
+
+## Roadmap (not done yet)
+
+- Move to the `google-genai` SDK with structured JSON output.
+- Switch foreign keys from `username` to `users.id`.
+- Adopt a migration tool instead of re-running `supabase_schema.sql`.
+- GitHub Actions CI running `pytest` and `npm run build`.
+- Frontend unit tests with Vitest.
+- Forgot-password flow.
+- A unique index on `uploads(username, md5_hash)`, after cleaning up existing duplicates.
+- CSP and security headers in `vercel.json`.
 
 ---
 

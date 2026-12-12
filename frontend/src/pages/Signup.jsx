@@ -1,152 +1,119 @@
-import React, { useEffect, useState } from 'react';
-import './Signup.css';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Helmet } from 'react-helmet-async';
+import { UserPlus } from 'lucide-react';
+import './Auth.css';
 import { apiUrl } from '../lib/api';
-import { Helmet } from "react-helmet-async";
+import { startGoogleSignIn, useOAuthReturn } from '../lib/oauth';
+import GoogleMark from '../components/GoogleMark';
+
+const MIN_PASSWORD_LENGTH = 8;
 
 export default function Signup({ onSignup }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    const fragment = window.location.hash;
-    if (!fragment) return;
-
-    const params = new URLSearchParams(fragment.slice(1));
-    const code = params.get('oauth_code');
-    const oauthError = params.get('oauth_error');
-    if (!code && !oauthError) return;
-
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${window.location.pathname}${window.location.search}`,
-    );
-
-    if (oauthError) {
-      const oauthErrors = {
-        account_conflict: 'This Google account conflicts with an existing FitFinder account. Sign in with your username and password.',
-        google_auth_failed: 'Google sign-in could not be completed. Please try again.',
-        not_configured: 'Google sign-in is not configured yet.',
-        server_error: 'Google sign-in failed. Please try again.',
-      };
-      setMessage(oauthErrors[oauthError] || oauthErrors.google_auth_failed);
-      return;
-    }
-
-    setIsLoading(true);
-    setMessage('');
-    fetch(apiUrl('/auth/google/exchange'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Google signup failed');
-        onSignup({
-          user: data.user,
-          token: data.token,
-          onboardingRequired: data.onboarding_required === true,
-        });
-      })
-      .catch(() => setMessage('Google signup failed. Please try again.'))
-      .finally(() => setIsLoading(false));
-  }, [onSignup]);
+  const oauth = useOAuthReturn(onSignup);
+  const busy = isLoading || oauth.pending;
 
   const handleSignup = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setMessage(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`);
+      return;
+    }
     setIsLoading(true);
     setMessage('');
-    
+
     try {
       const res = await fetch(apiUrl('/signup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMessage('Signup successful! Welcome aboard!');
-        setTimeout(() => onSignup({
-          user: data.user,
-          token: data.token,
-          onboardingRequired: data.onboarding_required === true,
-        }), 1500);
-      } else {
-        setMessage(data.error || 'Signup failed');
+        // Stay disabled: the app moves straight on to the style quiz.
+        onSignup(data);
+        return;
       }
+      setMessage(data.error || 'Signup failed. Please try again.');
     } catch {
-      setMessage('Network error. Please try again.');
-    } finally {
-      setIsLoading(false);
+      setMessage("Can't reach the server. Check your connection and try again.");
     }
+    setIsLoading(false);
   };
 
   const handleGoogleSignup = () => {
     setIsLoading(true);
     setMessage('');
-    window.location.assign(apiUrl('/auth/google?next=signup'));
+    startGoogleSignIn('signup');
   };
 
+  const error = message || oauth.error;
+
   return (
-    <form onSubmit={handleSignup}>
+    <form onSubmit={handleSignup} className="auth-card">
       <Helmet>
-  <title>Create Your FitFinder Account</title>
-  <meta
-    name="description"
-    content="Sign up for FitFinder and start receiving personalized AI outfit recommendations and wardrobe insights."
-  />
-</Helmet>
-      <h2>Join FitFinder</h2>
-      
-      <div className="form-group">
-        <label htmlFor="username">Username</label>
+        <title>Create Your FitFinder Account</title>
+        <meta
+          name="description"
+          content="Sign up for FitFinder and start receiving personalized AI outfit recommendations and wardrobe insights."
+        />
+      </Helmet>
+      <span className="auth-card-kicker">Join FitFinder</span>
+      <h1>Create your account</h1>
+      <p className="auth-card-lead">Then a 2-minute style quiz tunes everything to your taste.</p>
+
+      <div className="auth-field">
+        <label htmlFor="signup-username">Username</label>
         <input
-          id="username"
+          id="signup-username"
           type="text"
-          placeholder="Choose a username"
+          autoComplete="username"
           value={username}
-          onChange={e => setUsername(e.target.value)}
+          onChange={(e) => setUsername(e.target.value)}
           required
-          disabled={isLoading}
+          maxLength={255}
+          disabled={busy}
         />
       </div>
-      
-      <div className="form-group">
-        <label htmlFor="password">Password</label>
+
+      <div className="auth-field">
+        <label htmlFor="signup-password">Password</label>
         <input
-          id="password"
+          id="signup-password"
           type="password"
-          placeholder="Create a strong password"
+          autoComplete="new-password"
           value={password}
-          onChange={e => setPassword(e.target.value)}
+          onChange={(e) => setPassword(e.target.value)}
           required
-          disabled={isLoading}
+          minLength={MIN_PASSWORD_LENGTH}
+          aria-describedby="signup-password-hint"
+          disabled={busy}
         />
+        <p id="signup-password-hint" className="auth-field-hint">At least {MIN_PASSWORD_LENGTH} characters.</p>
       </div>
-      
-      <button type="submit" disabled={isLoading}>
-        {isLoading ? 'Creating Account...' : 'Create Account'}
+
+      <button type="submit" className="auth-submit" disabled={busy}>
+        <UserPlus size={18} aria-hidden="true" />
+        {busy ? 'Creating account…' : 'Create account'}
       </button>
 
-      <div className="signup-divider" aria-hidden="true"><span>or</span></div>
+      <div className="auth-divider" aria-hidden="true"><span>or</span></div>
 
-      <button
-        type="button"
-        className="google-signup-button"
-        onClick={handleGoogleSignup}
-        disabled={isLoading}
-      >
+      <button type="button" className="auth-google" onClick={handleGoogleSignup} disabled={busy}>
+        <GoogleMark />
         Continue with Google
       </button>
-      
-      {message && (
-        <p className={message.includes('successful') ? 'success' : 'error'}>
-          {message}
-        </p>
-      )}
+
+      {error && <p className="auth-message error" role="alert">{error}</p>}
+
+      <p className="auth-switch">
+        Already have an account? <Link to="/login">Sign in</Link>
+      </p>
     </form>
   );
 }

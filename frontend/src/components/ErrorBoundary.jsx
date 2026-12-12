@@ -7,6 +7,13 @@ class ErrorBoundary extends Component {
     return { hasError: true };
   }
 
+  // A new page (resetKey) gets a fresh start after an error on the previous one.
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
   componentDidCatch(error, errorInfo) {
     console.error('An error occurred while rendering the page:', error, errorInfo);
   }

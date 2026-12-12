@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 );
 ALTER TABLE user_profiles
     ADD COLUMN IF NOT EXISTS onboarding_preferences JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- Style quiz state: finished, or put off for later ("skipped").
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS onboarding_completed_at TIMESTAMPTZ;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS onboarding_dismissed_at TIMESTAMPTZ;
+-- People who answered the original preference questions have done onboarding.
+UPDATE user_profiles
+   SET onboarding_completed_at = COALESCE(updated_at, now())
+ WHERE onboarding_completed_at IS NULL
+   AND onboarding_preferences <> '{}'::jsonb;
 
 -- 3. Uploads
 CREATE TABLE IF NOT EXISTS uploads (
@@ -85,3 +93,76 @@ CREATE TABLE IF NOT EXISTS api_usage (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS api_usage_user_action_time ON api_usage (username, action, created_at);
+
+-- 7. Sign-in attempt log (per-IP limits on /login, /signup, /auth/google/exchange)
+CREATE TABLE IF NOT EXISTS auth_attempts (
+    id BIGSERIAL PRIMARY KEY,
+    key VARCHAR(255) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auth_attempts_key_time ON auth_attempts (key, created_at);
+
+-- 8. Daily activity (streaks and XP). One row per user, day and kind of action;
+-- count is how many times it happened that day, xp what it earned.
+CREATE TABLE IF NOT EXISTS user_activity (
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    activity_date DATE NOT NULL,
+    kind VARCHAR(50) NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    xp INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (username, activity_date, kind)
+);
+
+-- 9. Badges earned (each at most once)
+CREATE TABLE IF NOT EXISTS user_badges (
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    badge VARCHAR(50) NOT NULL,
+    earned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (username, badge)
+);
+
+-- 10. Lookbook: saved outfits, the pieces in each slot, and the days they were worn
+CREATE TABLE IF NOT EXISTS outfits (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    occasion VARCHAR(50),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS outfits_username_time ON outfits (username, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS outfit_items (
+    outfit_id INTEGER NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
+    upload_id INTEGER NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+    slot VARCHAR(20) NOT NULL,
+    PRIMARY KEY (outfit_id, slot)
+);
+CREATE INDEX IF NOT EXISTS outfit_items_upload ON outfit_items (upload_id);
+
+CREATE TABLE IF NOT EXISTS outfit_wears (
+    outfit_id INTEGER NOT NULL REFERENCES outfits(id) ON DELETE CASCADE,
+    worn_on DATE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (outfit_id, worn_on)
+);
+
+-- 11. Outfit of the Day: one pick per user per day (items are [{slot, id}])
+CREATE TABLE IF NOT EXISTS daily_outfits (
+    username VARCHAR(255) NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    day DATE NOT NULL,
+    items JSONB NOT NULL,
+    weather JSONB NOT NULL DEFAULT '{}'::jsonb,
+    note TEXT,
+    shuffles INTEGER NOT NULL DEFAULT 0,
+    worn_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (username, day)
+);
+
+-- Lookups by owner
+CREATE INDEX IF NOT EXISTS uploads_username_time ON uploads (username, uploaded_at DESC);
+CREATE INDEX IF NOT EXISTS user_interactions_username_time ON user_interactions (username, created_at DESC);
+CREATE INDEX IF NOT EXISTS search_logs_username_time ON search_logs (username, created_at DESC);

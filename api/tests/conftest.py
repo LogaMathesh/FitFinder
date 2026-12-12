@@ -57,7 +57,7 @@ os.environ.update({
 
 API_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_FILE = API_DIR.parent / "supabase_schema.sql"
-TABLES = ["api_usage", "user_interactions", "search_logs", "uploads", "user_profiles", "users"]
+TABLES = ["daily_outfits", "outfit_wears", "outfit_items", "outfits", "user_badges", "user_activity", "auth_attempts", "api_usage", "user_interactions", "search_logs", "uploads", "user_profiles", "users"]
 
 
 # --- Database --------------------------------------------------------------
@@ -327,14 +327,15 @@ def external_services(monkeypatch, app_modules):
     import google.generativeai as genai
     import requests
 
-    calls = SimpleNamespace(analyzed=[], matched=[])
+    calls = SimpleNamespace(analyzed=[], matched=[], taste=[])
 
     def fake_analyze(image_url):
         calls.analyzed.append(image_url)
         return dict(FAKE_METADATA)
 
-    def fake_match(query, wardrobe_items):
+    def fake_match(query, wardrobe_items, taste_text=""):
         calls.matched.append(wardrobe_items)
+        calls.taste.append(taste_text)
         return [item["url"] for item in wardrobe_items][:3]
 
     def no_network(*args, **kwargs):

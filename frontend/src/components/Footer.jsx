@@ -4,7 +4,7 @@ import './Footer.css';
 export default function Footer() {
   return (
     <footer className="footer">
-      <p>&copy; 2025 FitFinder. All rights reserved.</p>
+      <p>&copy; {new Date().getFullYear()} FitFinder. All rights reserved.</p>
     </footer>
   );
 }

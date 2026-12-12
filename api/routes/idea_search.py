@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify
+from flask import Blueprint, current_app, jsonify
 import json
 import logging
 import re
@@ -12,6 +12,8 @@ import rate_limit
 from request_utils import json_object
 from security import get_current_user, require_auth
 from prompts.gemini_prompts import SMART_FASHION_SEARCH_PROMPT
+from services.gemini_service import _clean_json_response
+from services.taste_profile import budget_query_hint, load_taste_profile, taste_keywords, taste_prompt_text
 try:
     from serpapi import GoogleSearch
 except ImportError:
@@ -20,6 +22,8 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 idea_search_bp = Blueprint('idea_search_bp', __name__)
+
+MAX_IDEA_LENGTH = 500
 
 # Amazon Affiliate Integration
 AMAZON_AFFILIATE_TAG = "stylefinder00-21"
@@ -198,6 +202,14 @@ def extract_amazon_asin(url):
     return None
 
 
+GOOGLE_HOST_RE = re.compile(r"(^|\.)google\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$")
+
+
+def _is_google_host(hostname):
+    """True for google.com, www.google.co.in and the like (not google.evil.com)."""
+    return bool(hostname) and bool(GOOGLE_HOST_RE.search(hostname.lower()))
+
+
 # Amazon Affiliate Product Link Resolver
 def resolve_final_url(url):
     try:
@@ -239,23 +251,19 @@ def resolve_direct_product_link(item):
                 asin = extract_amazon_asin(candidate_link)
                 if asin:
                     final_link = build_amazon_product_link(asin)
-                    print("Resolved Amazon URL:", candidate_link)
-                    print("Extracted ASIN:", asin)
-                    print("Affiliate Product Link:", final_link)
                     return final_link
                 return add_amazon_affiliate(candidate_link)
 
         resolved_url = original_link
-        should_resolve = bool(original_link) and ("amazon" in source or "google." in (urlparse(original_link).hostname or "").lower())
+        should_resolve = bool(original_link) and (
+            "amazon" in source or _is_google_host(urlparse(original_link).hostname)
+        )
         if should_resolve:
             resolved_url = resolve_final_url(original_link)
 
         asin = extract_amazon_asin(resolved_url)
         if asin:
             final_link = build_amazon_product_link(asin)
-            print("Resolved Amazon URL:", resolved_url)
-            print("Extracted ASIN:", asin)
-            print("Affiliate Product Link:", final_link)
             return final_link
 
         if is_amazon_link(resolved_url):
@@ -493,7 +501,7 @@ def summarize_interactions(interactions, occasion_priority=None):
         summary["disliked_clusters"] = [cluster for cluster, _ in negative_clusters.most_common(5)]
         summary["recent_shift"] = [signal for signal, _ in recent_signal.most_common(5)]
     except Exception as e:
-        print(f"Failed to summarize interactions: {e}")
+        logger.warning("Failed to summarize interactions: %s", e)
 
     return summary
 
@@ -622,11 +630,10 @@ def rerank_results(results, idea, preference_summary, occasion_priority=None):
             )
 
         cluster_counter = Counter(infer_cluster(item.get("title", "")) for item in selected[:16])
-        print("Final cluster counts:", dict(cluster_counter))
 
         return selected
     except Exception as e:
-        print(f"Failed to rerank results: {e}")
+        logger.warning("Failed to rerank results: %s", e)
         return results
 
 
@@ -639,15 +646,23 @@ def search_ideas():
         
     idea = data.get('idea')
     username = get_current_user().username
-    debug_no_serpapi = data.get('debug_no_serpapi') is True
-    
+    # Canned results instead of SerpAPI: a development aid, never for regular users.
+    debug_no_serpapi = data.get('debug_no_serpapi') is True and (
+        current_app.testing or current_app.debug
+        or username in current_app.config.get("ADMIN_USERNAMES", [])
+    )
+
     if not isinstance(idea, str) or not idea.strip():
         return jsonify({'error': 'No idea provided'}), 400
+    idea = idea.strip()
+    if len(idea) > MAX_IDEA_LENGTH:
+        return jsonify({'error': f'Please describe your idea in at most {MAX_IDEA_LENGTH} characters'}), 400
 
     limited, usage = rate_limit.consume("idea_search")
     if limited:
         return limited
 
+    conn = cur = None
     try:
         conn = get_connection()
         cur = conn.cursor()
@@ -663,29 +678,17 @@ def search_ideas():
             "disliked_clusters": [],
             "recent_shift": []
         }
+        taste = None
         if username:
-            # Fetch static profile
-            cur.execute(
-                """SELECT gender, budget_level, sizes, style_preferences, onboarding_preferences
-                   FROM user_profiles WHERE username = %s""",
-                (username,),
-            )
-            row = cur.fetchone()
-            if row:
-                gender, budget, sizes, style, onboarding_preferences = row
-                profile_parts = []
-                if gender: profile_parts.append(f"Gender: {gender}")
-                if budget: profile_parts.append(f"Budget Level: {budget}")
-                if sizes: profile_parts.append(f"Sizes: {sizes}")
-                if style: profile_parts.append(f"Style Preferences: {style}")
-                if onboarding_preferences:
-                    profile_parts.append(
-                        "Self-reported fashion preferences: "
-                        + json.dumps(onboarding_preferences, ensure_ascii=False)
-                    )
-                
-                if profile_parts:
-                    profile_context += "\nUser Profile Constraints:\n" + "\n".join(profile_parts) + "\nIncorporate these profile preferences into the search query if they make sense, but prioritize the user's explicit description."
+            # Static taste: profile fields, style-quiz answers and Style DNA
+            taste = load_taste_profile(cur, username)
+            taste_text = taste_prompt_text(taste)
+            if taste_text:
+                profile_context += (
+                    "\nUser Profile Constraints:\n" + taste_text
+                    + "\nIncorporate these profile preferences into the search query if they make sense, "
+                    "but prioritize the user's explicit description."
+                )
 
             # Fetch dynamic interactions (Phase 2 feedback loop)
             cur.execute("""
@@ -696,9 +699,18 @@ def search_ideas():
             """, (username,))
             interactions = cur.fetchall()
             preference_summary = summarize_interactions(interactions, occasion_priority)
+            # Quiz answers count as gentle likes when ranking results.
+            preference_summary["liked_keywords"] = list(dict.fromkeys(
+                list(preference_summary.get("liked_keywords", [])) + taste_keywords(taste)
+            ))
 
-        print("Normalized preference:", preference_summary)
-        print("Occasion priority:", occasion_priority)
+        # Release the connection before the slow Gemini and SerpAPI calls.
+        conn.commit()
+        cur.close()
+        conn.close()
+        cur = conn = None
+
+        logger.debug("Occasion priority: %s", occasion_priority)
 
         # 2. Build a usable query first, then optionally improve it with Gemini.
         # Gemini can reject requests based on the server's deployment region, so
@@ -707,6 +719,8 @@ def search_ideas():
         profile_keywords = extract_keywords(profile_context)
         if profile_keywords:
             fallback_parts.extend(profile_keywords[:3])
+        if budget_query_hint(taste):
+            fallback_parts.append(budget_query_hint(taste))
         fallback_parts.append("outfit clothing")
         query = " ".join(fallback_parts).strip()
 
@@ -733,33 +747,28 @@ def search_ideas():
                 genai.configure(api_key=Config.GEMINI_API_KEY)
                 model = genai.GenerativeModel(Config.GEMINI_MODEL)
                 response = model.generate_content(prompt)
-                cleaned_response = (response.text or "").strip()
-                if cleaned_response.startswith("```"):
-                    cleaned_response = cleaned_response.strip("`")
-                    cleaned_response = cleaned_response.replace("json", "", 1).strip()
-                parsed_response = json.loads(cleaned_response)
-                parsed_query = (parsed_response.get("query") or "").strip()
-                if parsed_query:
-                    query = parsed_query.replace('"', "")
+                parsed_response = json.loads(_clean_json_response(response.text or ""))
+                parsed_query = parsed_response.get("query") if isinstance(parsed_response, dict) else None
+                if isinstance(parsed_query, str) and parsed_query.strip():
+                    query = parsed_query.strip().replace('"', "")
             except Exception as e:
-                print(f"Gemini query enhancement unavailable; using fallback query: {e}")
+                logger.warning("Gemini query enhancement unavailable; using fallback query: %s", e)
         else:
-            print("Gemini API key is not configured; using fallback query.")
-        print("Generated query:", query)
-        
+            logger.info("Gemini API key is not configured; using fallback query.")
+
         # 3. Save to search logs
-        if username:
+        try:
+            log_conn = get_connection()
             try:
-                cur.execute(
+                log_conn.execute(
                     "INSERT INTO search_logs (username, raw_prompt, generated_query) VALUES (%s, %s, %s)",
                     (username, idea, query)
                 )
-                conn.commit()
-            except Exception as e:
-                conn.rollback()
-                print(f"Failed to log search: {e}")
-        cur.close()
-        conn.close()
+                log_conn.commit()
+            finally:
+                log_conn.close()
+        except Exception:
+            logger.exception("Failed to log search")
 
         if debug_no_serpapi:
             shopping_results = rerank_results(build_debug_results(), idea, preference_summary, occasion_priority)
@@ -780,8 +789,6 @@ def search_ideas():
                     "thumbnail": item.get("thumbnail", ''),
                     "source": item.get("source", '')
                 })
-            print("Amazon direct links generated:", amazon_count)
-            print("Sample amazon link:", sample_amazon_link)
 
             return jsonify({
                 'query_used': query,
@@ -815,7 +822,7 @@ def search_ideas():
             and "location" in search_error.lower()
             and ("not supported" in search_error.lower() or "unsupported" in search_error.lower())
         ):
-            print(f"SerpAPI rejected configured location; retrying without it: {search_error}")
+            logger.warning("SerpAPI rejected configured location; retrying without it: %s", search_error)
             params.pop("location")
             results_dict = GoogleSearch(params).get_dict()
 
@@ -847,8 +854,6 @@ def search_ideas():
                 "thumbnail": item.get("thumbnail", ''),
                 "source": item.get("source", '')
             })
-        print("Amazon direct links generated:", amazon_count)
-        print("Sample amazon link:", sample_amazon_link)
             
         return jsonify({
             'query_used': query,
@@ -859,8 +864,10 @@ def search_ideas():
     except Exception:
         logger.exception("Idea search failed")
         try:
-            cur.close()
-            conn.close()
+            if cur:
+                cur.close()
+            if conn:
+                conn.close()
         except Exception:
             pass
         return jsonify({'error': 'Idea search pipeline failed'}), 500

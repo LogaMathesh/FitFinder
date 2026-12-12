@@ -1,0 +1,141 @@
+{
+  "version": 2,
+  "aesthetics": {
+    "street": { "label": "Streetwear", "archetype": "Street Maverick", "emoji": "🧢", "tagline": "Bold sneakers, easy layers, zero rules." },
+    "minimal": { "label": "Minimal", "archetype": "Minimal Modernist", "emoji": "🤍", "tagline": "Clean lines and quiet confidence." },
+    "festive": { "label": "Festive", "archetype": "Festive Royal", "emoji": "🪔", "tagline": "Rich colour, fine detail, made to celebrate." },
+    "boho": { "label": "Boho", "archetype": "Boho Wanderer", "emoji": "🌻", "tagline": "Flowy, earthy and free-spirited." },
+    "polished": { "label": "Polished", "archetype": "Polished Pro", "emoji": "💼", "tagline": "Sharp tailoring that always looks put together." },
+    "sporty": { "label": "Sporty", "archetype": "Athleisure Ace", "emoji": "👟", "tagline": "Comfort-first pieces that move with you." },
+    "vintage": { "label": "Vintage", "archetype": "Vintage Soul", "emoji": "📻", "tagline": "Timeless finds with a story." }
+  },
+  "palettes": {
+    "neutrals": { "label": "Neutrals", "colors": ["#f5f0e6", "#d6ccc2", "#a8a29e", "#57534e"], "keywords": ["beige", "cream", "taupe", "grey"] },
+    "earth_tones": { "label": "Earth tones", "colors": ["#a0522d", "#c2a878", "#6b8e23", "#8b5a2b"], "keywords": ["olive", "rust", "tan", "brown"] },
+    "pastels": { "label": "Pastels", "colors": ["#fbcfe8", "#bfdbfe", "#bbf7d0", "#fde68a"], "keywords": ["pastel", "lilac", "mint", "blush"] },
+    "brights": { "label": "Brights", "colors": ["#ef4444", "#f59e0b", "#10b981", "#3b82f6"], "keywords": ["red", "yellow", "orange", "cobalt"] },
+    "monochrome": { "label": "Monochrome", "colors": ["#0f172a", "#475569", "#cbd5e1", "#ffffff"], "keywords": ["black", "white", "monochrome"] },
+    "jewel_tones": { "label": "Jewel tones", "colors": ["#065f46", "#1e3a8a", "#7e22ce", "#9f1239"], "keywords": ["emerald", "sapphire", "maroon", "plum"] }
+  },
+  "questions": [
+    {
+      "id": "shop_for",
+      "type": "single",
+      "options": {
+        "menswear": { "label": "Menswear" },
+        "womenswear": { "label": "Womenswear" },
+        "both": { "label": "A bit of both" }
+      }
+    },
+    {
+      "id": "duel_shoes",
+      "type": "duel",
+      "options": {
+        "sneakers": { "label": "Sneakers", "scores": { "street": 2, "sporty": 2 } },
+        "loafers": { "label": "Loafers", "scores": { "polished": 2, "minimal": 1, "vintage": 1 } }
+      }
+    },
+    {
+      "id": "duel_fit",
+      "type": "duel",
+      "options": {
+        "oversized": { "label": "Oversized", "scores": { "street": 2, "boho": 1 } },
+        "fitted": { "label": "Fitted", "scores": { "polished": 2, "minimal": 1 } }
+      }
+    },
+    {
+      "id": "duel_print",
+      "type": "duel",
+      "options": {
+        "bold_prints": { "label": "Bold prints", "scores": { "festive": 2, "boho": 2 } },
+        "solids": { "label": "Solids", "scores": { "minimal": 2, "polished": 1 } }
+      }
+    },
+    {
+      "id": "vibes",
+      "type": "multi",
+      "max": 7,
+      "options": {
+        "street_hype": { "label": "Street Hype", "scores": { "street": 3 } },
+        "clean_minimal": { "label": "Clean Minimal", "scores": { "minimal": 3 } },
+        "festive_desi": { "label": "Festive Desi", "scores": { "festive": 3 } },
+        "boho_sunset": { "label": "Boho Sunset", "scores": { "boho": 3 } },
+        "old_money": { "label": "Old Money", "scores": { "polished": 3, "vintage": 1 } },
+        "athleisure": { "label": "Athleisure", "scores": { "sporty": 3 } },
+        "vintage_thrift": { "label": "Vintage Thrift", "scores": { "vintage": 3 } }
+      }
+    },
+    {
+      "id": "palettes",
+      "type": "multi",
+      "max": 3,
+      "options": {
+        "neutrals": { "label": "Neutrals", "scores": { "minimal": 1, "polished": 1 } },
+        "earth_tones": { "label": "Earth tones", "scores": { "boho": 1, "vintage": 1 } },
+        "pastels": { "label": "Pastels", "scores": { "boho": 1 } },
+        "brights": { "label": "Brights", "scores": { "street": 1, "festive": 1 } },
+        "monochrome": { "label": "Monochrome", "scores": { "minimal": 1, "street": 1 } },
+        "jewel_tones": { "label": "Jewel tones", "scores": { "festive": 2 } }
+      }
+    },
+    {
+      "id": "occasions",
+      "type": "multi",
+      "max": 8,
+      "options": {
+        "work": { "label": "Work", "scores": { "polished": 1 } },
+        "campus": { "label": "Campus", "scores": { "street": 1, "sporty": 1 } },
+        "weekend": { "label": "Weekend" },
+        "parties": { "label": "Parties", "scores": { "street": 1 } },
+        "weddings": { "label": "Weddings", "scores": { "festive": 1 } },
+        "travel": { "label": "Travel", "scores": { "boho": 1 } },
+        "date_night": { "label": "Date night" },
+        "gym": { "label": "Gym", "scores": { "sporty": 1 } }
+      }
+    },
+    {
+      "id": "fit_sliders",
+      "type": "sliders",
+      "sliders": {
+        "comfy_sharp": { "low": "Comfy", "high": "Sharp", "low_scores": { "sporty": 2, "street": 1 }, "high_scores": { "polished": 2, "minimal": 1 } },
+        "relaxed_tailored": { "low": "Relaxed", "high": "Tailored", "low_scores": { "boho": 2, "street": 1 }, "high_scores": { "polished": 1, "minimal": 1 } }
+      }
+    },
+    {
+      "id": "budget",
+      "type": "single",
+      "options": {
+        "budget": { "label": "Budget-friendly", "profile_value": "Budget-friendly (Under ₹1500)", "query_hint": "affordable" },
+        "mid": { "label": "Mid-range", "profile_value": "Mid-range (₹1500 - ₹4000)", "query_hint": "" },
+        "premium": { "label": "Premium", "profile_value": "Premium (₹4000 - ₹10000)", "query_hint": "premium" },
+        "luxury": { "label": "Luxury", "profile_value": "Luxury (Above ₹10000)", "query_hint": "luxury designer" }
+      }
+    },
+    {
+      "id": "feel",
+      "type": "multi",
+      "max": 3,
+      "options": {
+        "confident": { "label": "Confident", "scores": { "street": 1, "polished": 1 } },
+        "cozy": { "label": "Cozy", "scores": { "sporty": 1, "boho": 1 } },
+        "expressive": { "label": "Expressive", "scores": { "festive": 1, "vintage": 1 } },
+        "low_key": { "label": "Low-key", "scores": { "minimal": 2 } },
+        "polished": { "label": "Polished", "scores": { "polished": 2 } }
+      }
+    },
+    {
+      "id": "climate",
+      "type": "single",
+      "options": {
+        "hot": { "label": "Hot" },
+        "mild": { "label": "Mild" },
+        "cold": { "label": "Cold" },
+        "mixed": { "label": "It changes a lot" }
+      }
+    },
+    {
+      "id": "use_location",
+      "type": "boolean"
+    }
+  ]
+}

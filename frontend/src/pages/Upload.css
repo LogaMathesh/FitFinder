@@ -237,11 +237,6 @@
   animation: spin 1s linear infinite;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 @media (max-width: 768px) {
   .upload-container {
@@ -256,4 +251,21 @@
   .upload-actions button {
     width: 100%;
   }
+}
+
+.file-dropzone:focus-within,
+.file-dropzone.dragging {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
+  background: var(--bg-tertiary);
+}
+
+.upload-view-link {
+  color: var(--primary-color);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.upload-view-link:hover {
+  text-decoration: underline;
 }

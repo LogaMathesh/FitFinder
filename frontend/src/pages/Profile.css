@@ -304,3 +304,353 @@
     max-width: 100%;
   }
 }
+
+.profile-form fieldset.form-grid {
+  min-width: 0;
+  border: none;
+}
+
+.profile-form fieldset.form-grid:disabled {
+  opacity: 0.6;
+}
+
+.profile-retry {
+  margin-left: 0.25rem;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.profile-dna {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.profile-dna-name {
+  margin: 0.2rem 0 0.15rem;
+  font-size: 1.2rem;
+  font-weight: 850;
+}
+
+.profile-dna-tagline {
+  margin: 0 0 0.75rem;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.88rem;
+}
+
+.profile-dna-traits {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.profile-dna-traits li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.profile-dna-traits li > span:last-child {
+  text-align: right;
+}
+
+.profile-dna-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.profile-dna-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #fde68a;
+}
+
+.profile-dna-palette {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.profile-dna-palette span {
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+}
+
+.profile-retake {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  border-radius: var(--border-radius-sm);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+.profile-retake:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.profile-retake:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.profile-preference-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.profile-swatches {
+  display: inline-flex;
+}
+
+.profile-swatches span {
+  width: 14px;
+  height: 14px;
+  margin-right: -4px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+}
+
+.profile-swatches span:last-child {
+  margin-right: 0.15rem;
+}
+
+.profile-quiz-cta {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 1rem 1.1rem;
+  border: 2px dashed #c7c4f8;
+  border-radius: var(--border-radius-sm);
+  background: #f7f6ff;
+}
+
+.profile-quiz-cta > span {
+  font-size: 2rem;
+}
+
+.profile-quiz-cta strong {
+  color: #1e1b4b;
+}
+
+.profile-quiz-cta p {
+  margin: 0.2rem 0 0;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 640px) {
+  .profile-quiz-cta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Progress: level, streak, week and badges */
+.profile-progress {
+  margin-top: 1.5rem;
+  padding: 2rem;
+  border: 1px solid #e2e5ed;
+  border-radius: var(--border-radius-lg, 20px);
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(31, 41, 55, 0.1);
+  scroll-margin-top: 110px;
+}
+
+.profile-progress-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.profile-progress .profile-kicker {
+  color: #4f46e5;
+}
+
+.profile-progress h3 {
+  margin: 0;
+  color: #111827;
+  font-size: 1.55rem;
+  font-weight: 850;
+}
+
+.profile-progress-stats {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.profile-progress-stats div {
+  display: grid;
+  min-width: 88px;
+  padding: 0.6rem 0.8rem;
+  border: 2px solid #eef0f6;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.profile-progress-stats strong {
+  color: #111827;
+  font-size: 1.2rem;
+}
+
+.profile-progress-stats span {
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.profile-level {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 1.25rem;
+  color: #64748b;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.profile-level-bar {
+  height: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef0f6;
+}
+
+.profile-level-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+  transition: width 0.6s ease;
+}
+
+.profile-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-week li {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.profile-week li span:first-child {
+  font-size: 1.15rem;
+}
+
+.profile-week li.active {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.profile-progress-hint {
+  margin: 0.75rem 0 0;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+
+.profile-badges-title {
+  margin: 1.5rem 0 0.75rem;
+  color: #334155;
+  font-size: 1rem;
+  font-weight: 850;
+}
+
+.profile-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-badges li {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 1rem 0.75rem;
+  border: 2px solid #eef0f6;
+  border-radius: 16px;
+  text-align: center;
+}
+
+.profile-badges li.earned {
+  border-color: #c7d2fe;
+  background: linear-gradient(160deg, #eef2ff, #fdf2f8);
+}
+
+.profile-badges li.locked {
+  color: #94a3b8;
+}
+
+.profile-badge-emoji {
+  font-size: 2rem;
+}
+
+.profile-badges strong {
+  color: #1e293b;
+  font-size: 0.92rem;
+}
+
+.profile-badges li.locked strong {
+  color: #64748b;
+}
+
+.profile-badges li > span:nth-child(3) {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #64748b;
+}
+
+@media (max-width: 640px) {
+  .profile-progress {
+    padding: 1.25rem;
+  }
+
+  .profile-progress-stats {
+    width: 100%;
+  }
+
+  .profile-progress-stats div {
+    flex: 1;
+    min-width: 0;
+  }
+}

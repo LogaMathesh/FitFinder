@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify
 from database import get_connection
 from request_utils import json_object, text_fields
 from security import get_current_user, require_auth
+from services import progress
 
 logger = logging.getLogger(__name__)
 
@@ -45,8 +46,10 @@ def handle_interaction():
             VALUES (%s, %s, %s, %s, %s, %s, %s)
         """, (username, fields['title'], fields['price'], fields['link'], fields['thumbnail'],
               fields['source'], interaction_type))
+        awards = progress.award(cur, username, 'idea_like') if interaction_type in ('like', 'save') else []
         conn.commit()
-        return jsonify({'message': f'Interaction {interaction_type} saved successfully'}), 200
+        return jsonify({'message': f'Interaction {interaction_type} saved successfully',
+                        'awards': awards}), 200
     except Exception:
         if conn:
             conn.rollback()
