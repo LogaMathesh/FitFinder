@@ -87,6 +87,12 @@ The callback uses Authlib's OpenID Connect state and ID-token validation. Only a
 5. Add the backend environment variables listed above.
 6. Deploy and confirm `/chatbot/status` returns JSON.
 
+### Keep the free backend awake
+
+The repository includes a GitHub Actions workflow that pings `/chatbot/status` every 10 minutes. GitHub Actions runs independently from Render, so the ping can wake the API after it has slept and usually keeps it active. Scheduled workflows can be delayed or paused by GitHub, so this is not a strict uptime guarantee. The ping also uses nearly all of Render's monthly free instance hours (750 hours per workspace); upgrade the Render service to a paid plan for reliable always-on behavior.
+
+GitHub scheduled workflows run from the default branch. Keep the URL in `.github/workflows/keep-render-awake.yml` pointed at the deployed Render service. You can also trigger a ping manually from the workflow's **Run workflow** button in GitHub Actions.
+
 ## Vercel Frontend
 
 1. Import the GitHub repo into Vercel.
