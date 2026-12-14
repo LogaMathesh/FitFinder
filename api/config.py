@@ -22,6 +22,9 @@ class Config:
     CHATBOT_RATE_LIMIT = int(os.environ.get("CHATBOT_RATE_LIMIT", 5))
     IDEA_SEARCH_RATE_LIMIT = int(os.environ.get("IDEA_SEARCH_RATE_LIMIT", 2))
     CLASSIFY_RATE_LIMIT = int(os.environ.get("CLASSIFY_RATE_LIMIT", 30))
+    # Recreate a Look: Gemini breakdowns of a photo or character (shopping the
+    # pieces then uses an idea-search credit).
+    RECREATE_RATE_LIMIT = int(os.environ.get("RECREATE_RATE_LIMIT", 5))
     # Per-IP limits on the sign-in endpoints (failed logins, signups, code exchanges).
     AUTH_RATE_WINDOW_MINUTES = int(os.environ.get("AUTH_RATE_WINDOW_MINUTES", 15))
     LOGIN_FAILURE_LIMIT = int(os.environ.get("LOGIN_FAILURE_LIMIT", 10))

@@ -12,7 +12,7 @@ import { apiFetch } from './api';
 // "next in N min" countdown is computed locally, so neither calls the server.
 // Nothing runs while the tab is hidden.
 
-export const ACTIONS = ['chatbot', 'idea_search'];
+export const ACTIONS = ['chatbot', 'idea_search', 'recreate'];
 const VISIBLE_REFRESH_MIN_MS = 60_000;
 const TICK_MS = 30_000;
 

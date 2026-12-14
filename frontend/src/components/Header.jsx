@@ -62,7 +62,7 @@ export default function Header({ user, handleLogout }) {
         { path: '/history', label: 'History', icon: History },
         { path: '/lookbook', label: 'Lookbook', icon: LayoutGrid },
         { path: '/chatbot', label: 'Chatbot', icon: MessageCircle },
-        { path: '/idea-search', label: 'Dress Ideas', icon: Sparkles },
+        { path: '/idea-search', label: 'Find a Look', icon: Sparkles },
       ]
     : [
         { path: '/login', label: 'Login', icon: LogIn, variant: 'outline' },

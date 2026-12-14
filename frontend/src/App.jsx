@@ -188,6 +188,7 @@ function App() {
                     />
                     <Route path="/chatbot" element={guard(<Chatbot currentUser={{ id: user }} />)} />
                     <Route path="/idea-search" element={guard(<IdeaSearch />)} />
+                    <Route path="/idea-search/recreate" element={guard(<IdeaSearch />)} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>

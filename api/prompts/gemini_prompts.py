@@ -125,3 +125,46 @@ Output STRICT JSON only:
 
 No markdown. No explanations. No extra keys.
 """
+
+
+RECREATE_LOOK_PROMPT = """
+You are a costume designer and personal shopper. Break an outfit into
+separate pieces that can each be bought online.
+
+Source:
+{source}
+
+What the user wrote (may be empty):
+{description}
+
+Shopping For:
+{target_gender}
+
+Rules:
+- Describe ONLY clothing, footwear and accessories. Never identify, name or
+  guess who a person in a photo is, and never describe their face or body.
+- When the user names a character or famous person, describe the outfit they
+  are best known for in the scene or film the user mentions (or their most
+  iconic everyday look if none is mentioned). Use everyday garments that can be
+  bought in normal shops; skip full costumes, masks and props unless the user
+  asks for a costume.
+- Adapt every piece to the "Shopping For" gender (for example a women's
+  version of a men's jacket) when a gender is given.
+- Return 2 to 6 pieces, most important first.
+- "query" is a short Google Shopping query for that piece alone: colour,
+  material, fit and garment type, 3 to 8 words, no brand or character names,
+  no gender words.
+
+Output STRICT JSON only:
+{{
+  "title": "short name for the look, e.g. Friendly neighbourhood casual",
+  "summary": "one sentence describing the overall look",
+  "pieces": [
+    {{"name": "Hoodie", "color": "red and navy", "material": "cotton fleece",
+      "fit": "regular", "details": "zip front, contrast sleeves",
+      "query": "red navy colour block zip hoodie"}}
+  ]
+}}
+
+No markdown. No explanations. No extra keys.
+"""

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { LayoutGrid, MessageCircle, Sparkles, UploadCloud } from 'lucide-react';
+import { LayoutGrid, MessageCircle, Shirt, Sparkles, UploadCloud } from 'lucide-react';
 import DailyOutfitCard from '../components/DailyOutfitCard';
 import { apiFetch } from '../lib/api';
 import { useProgress } from '../lib/progress';
@@ -11,6 +11,7 @@ const ACTIONS = [
   { to: '/upload', label: 'Upload a piece', hint: 'Grow your closet', icon: UploadCloud },
   { to: '/lookbook', label: 'Build an outfit', hint: 'Mix and match', icon: LayoutGrid },
   { to: '/idea-search', label: 'Find dress ideas', hint: 'Shop by occasion', icon: Sparkles },
+  { to: '/idea-search/recreate', label: 'Recreate a look', hint: 'Dress like a character', icon: Shirt },
   { to: '/chatbot', label: 'Ask the stylist', hint: 'Chat about your wardrobe', icon: MessageCircle },
 ];
 

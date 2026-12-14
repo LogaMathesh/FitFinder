@@ -711,6 +711,45 @@ def remember_shown(log_id, results):
         logger.warning("Could not remember shown results: %s", e)
 
 
+def run_shopping_search(query):
+    """Google Shopping results for `query`: (results, None) or (None, (json, status))."""
+    if not Config.SERPAPI_KEY:
+        return None, (jsonify({'error': 'SerpAPI key not configured in .env file'}), 500)
+    if GoogleSearch is None:
+        return None, (jsonify({'error': 'SerpAPI client is not installed. Install google-search-results==2.4.2.'}), 500)
+
+    params = {
+        "engine": "google_shopping",
+        "q": query,
+        "gl": Config.SERPAPI_COUNTRY,
+        "hl": "en",
+        "google_domain": Config.SERPAPI_GOOGLE_DOMAIN,
+        "api_key": Config.SERPAPI_KEY
+    }
+    if Config.SERPAPI_LOCATION:
+        params["location"] = Config.SERPAPI_LOCATION
+
+    results_dict = GoogleSearch(params).get_dict()
+
+    search_error = str(results_dict.get("error", ""))
+    if (
+        "location" in params
+        and "location" in search_error.lower()
+        and ("not supported" in search_error.lower() or "unsupported" in search_error.lower())
+    ):
+        logger.warning("SerpAPI rejected configured location; retrying without it: %s", search_error)
+        params.pop("location")
+        results_dict = GoogleSearch(params).get_dict()
+
+    if results_dict.get("error"):
+        logger.error("Shopping search provider error: %s", results_dict["error"])
+        return None, (jsonify({
+            'error': 'shopping_search_failed',
+            'message': 'The shopping search provider could not complete this search.'
+        }), 502)
+    return results_dict.get("shopping_results", []), None
+
+
 @idea_search_bp.route('/search-ideas', methods=['POST'])
 @require_auth
 def search_ideas():
@@ -875,43 +914,11 @@ def search_ideas():
             }), 200
 
         # 4. Search SerpAPI using the AI generated query
-        if not Config.SERPAPI_KEY:
-            return jsonify({'error': 'SerpAPI key not configured in .env file'}), 500
-        if GoogleSearch is None:
-            return jsonify({'error': 'SerpAPI client is not installed. Install google-search-results==2.4.2.'}), 500
-            
-        params = {
-            "engine": "google_shopping",
-            "q": query,
-            "gl": Config.SERPAPI_COUNTRY,
-            "hl": "en",
-            "google_domain": Config.SERPAPI_GOOGLE_DOMAIN,
-            "api_key": Config.SERPAPI_KEY
-        }
-        if Config.SERPAPI_LOCATION:
-            params["location"] = Config.SERPAPI_LOCATION
-        
-        search = GoogleSearch(params)
-        results_dict = search.get_dict()
+        raw_results, error = run_shopping_search(query)
+        if error:
+            return error
 
-        search_error = str(results_dict.get("error", ""))
-        if (
-            "location" in params
-            and "location" in search_error.lower()
-            and ("not supported" in search_error.lower() or "unsupported" in search_error.lower())
-        ):
-            logger.warning("SerpAPI rejected configured location; retrying without it: %s", search_error)
-            params.pop("location")
-            results_dict = GoogleSearch(params).get_dict()
-
-        if results_dict.get("error"):
-            logger.error("Shopping search provider error: %s", results_dict["error"])
-            return jsonify({
-                'error': 'shopping_search_failed',
-                'message': 'The shopping search provider could not complete this search.'
-            }), 502
-        
-        shopping_results = prepare_results(results_dict.get("shopping_results", []), idea,
+        shopping_results = prepare_results(raw_results, idea,
                                            preference_summary, occasion_priority, **result_filters)
 
         # 5. Clean up the payload before sending it to Frontend
