@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
 import google.generativeai as genai
 import requests
+from psycopg.types.json import Jsonb
 from config import Config
 from database import get_connection
 import rate_limit
@@ -13,6 +14,8 @@ from request_utils import json_object
 from security import get_current_user, require_auth
 from prompts.gemini_prompts import SMART_FASHION_SEARCH_PROMPT
 from services.gemini_service import _clean_json_response
+from services import search_quality
+from services.search_quality import COLOR_KEYWORDS
 from services.taste_profile import budget_query_hint, load_taste_profile, taste_keywords, taste_prompt_text
 try:
     from serpapi import GoogleSearch
@@ -130,13 +133,6 @@ OCCASION_EXPANSIONS = {
 
 CORE_CLUSTERS = ["ethnic", "formal", "modern", "casual", "smart_casual"]
 ETHNIC_KEYWORDS = {"kurta", "kurti", "saree", "lehenga", "ethnic", "traditional", "embroidered", "sherwani"}
-
-COLOR_KEYWORDS = {
-    "black", "white", "blue", "navy", "green", "red", "maroon", "pink",
-    "purple", "lavender", "yellow", "orange", "brown", "beige", "cream",
-    "grey", "gray", "silver", "gold", "emerald", "olive", "teal", "tan",
-    "khaki", "burgundy", "coral", "ivory", "pastel", "monochrome"
-}
 
 INTERACTION_WEIGHTS = {
     "save": 5,
@@ -390,7 +386,7 @@ def apply_occasion_priority_to_clusters(cluster_scores, occasion_priority):
 
 
 # Recommendation Engine V2
-def build_occasion_context(idea):
+def build_occasion_context(idea, gender=None):
     tokens = set(re.findall(r"[a-z0-9]+", (idea or "").lower()))
     clusters = []
     categories = []
@@ -405,6 +401,7 @@ def build_occasion_context(idea):
     if not categories:
         categories = ["blazer", "shirt", "jacket", "trousers", "modern alternative"]
 
+    categories = search_quality.filter_for_gender(categories, gender)
     return {
         "occasion_clusters": list(dict.fromkeys(clusters))[:5],
         "category_pool": list(dict.fromkeys(categories))[:7]
@@ -524,12 +521,18 @@ def build_debug_results():
         {"title": "Men's Denim Jacket Casual Party Outfit", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
         {"title": "Men's Black Loafers Evening Wear", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
         {"title": "Men's Relaxed Fit Party Shirt - Blue", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
-        {"title": "Men's Embroidered Kurta for Evening", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"}
+        {"title": "Men's Embroidered Kurta for Evening", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
+        {"title": "Men's Slim Fit Party Blazer - Navy", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
+        {"title": "Women's Satin Slip Dress - Emerald", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
+        {"title": "Women's Tailored Blazer - Black", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
+        {"title": "Women's Linen Co-ord Set - White", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
+        {"title": "Embroidered Lehenga for Wedding", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"},
+        {"title": "Unisex Oversized Denim Jacket", "price": "Debug", "link": "", "thumbnail": "", "source": "Local Debug"}
     ]
 
 
 # Recommendation Engine V2.1
-def rerank_results(results, idea, preference_summary, occasion_priority=None):
+def rerank_results(results, idea, preference_summary, occasion_priority=None, recently_shown=None):
     try:
         occasion_priority = occasion_priority or get_occasion_cluster_priorities(idea)
         occasion_terms = set(extract_keywords(idea))
@@ -544,6 +547,7 @@ def rerank_results(results, idea, preference_summary, occasion_priority=None):
         historical_clusters = set(liked_cluster_scores.keys())
         historical_clusters.update(preference_summary.get("disliked_clusters", []))
         disliked_keywords = set(preference_summary.get("disliked_keywords", []))
+        recently_shown = set(recently_shown or [])
 
         scored_results = []
         for original_index, item in enumerate(results or []):
@@ -589,6 +593,10 @@ def rerank_results(results, idea, preference_summary, occasion_priority=None):
             if "amazon" in (item.get("source") or "").lower():
                 score += 0.12
 
+            # Shown in one of the user's last few searches: make room for new finds.
+            if recently_shown and search_quality.family_key(title) in recently_shown:
+                score *= 0.35
+
             scored_results.append({
                 "item": item,
                 "cluster": cluster,
@@ -629,12 +637,78 @@ def rerank_results(results, idea, preference_summary, occasion_priority=None):
                 if id(result["item"]) not in selected_ids
             )
 
-        cluster_counter = Counter(infer_cluster(item.get("title", "")) for item in selected[:16])
-
         return selected
     except Exception as e:
         logger.warning("Failed to rerank results: %s", e)
         return results
+
+
+RESULT_LIMIT = 16
+
+
+def prepare_results(raw_results, idea, preference_summary, occasion_priority,
+                    gender=None, disliked_titles=None, recently_shown=None):
+    """Right gender, nothing disliked, no duplicates, then ranked; top RESULT_LIMIT."""
+    results = [
+        item for item in raw_results or []
+        if search_quality.matches_gender(item.get("title", ""), gender)
+    ]
+    results = search_quality.drop_disliked(results, disliked_titles)
+    results = search_quality.dedupe_results(results)
+    ranked = rerank_results(results, idea, preference_summary, occasion_priority, recently_shown)
+    return ranked[:RESULT_LIMIT]
+
+
+def clean_result(item):
+    return {
+        "title": item.get("title", 'Unknown Dress'),
+        "price": item.get("price", ''),
+        "link": resolve_direct_product_link(item),
+        "thumbnail": item.get("thumbnail", ''),
+        "source": item.get("source", '')
+    }
+
+
+def load_recently_shown(conn, username):
+    """Product families shown in the user's last few searches (empty if unavailable)."""
+    try:
+        # A savepoint, so a database without the shown_items column yet does
+        # not abort the rest of the request's transaction.
+        with conn.transaction():
+            cur = conn.cursor()
+            cur.execute(
+                """SELECT shown_items FROM search_logs
+                   WHERE username = %s AND shown_items IS NOT NULL
+                   ORDER BY created_at DESC, id DESC LIMIT %s""",
+                (username, search_quality.RECENT_SEARCHES),
+            )
+            rows = cur.fetchall()
+            cur.close()
+    except Exception as e:
+        logger.warning("Could not load recently shown results: %s", e)
+        return set()
+    shown = set()
+    for (items,) in rows:
+        if isinstance(items, list):
+            shown.update(item for item in items if isinstance(item, str))
+    return shown
+
+
+def remember_shown(log_id, results):
+    if not log_id:
+        return
+    try:
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE search_logs SET shown_items = %s WHERE id = %s",
+                (Jsonb(search_quality.shown_families(results)), log_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Could not remember shown results: %s", e)
 
 
 @idea_search_bp.route('/search-ideas', methods=['POST'])
@@ -668,7 +742,6 @@ def search_ideas():
         cur = conn.cursor()
         # 1. Fetch user profile context if username is provided
         profile_context = ""
-        occasion_context = build_occasion_context(idea)
         occasion_priority = get_occasion_cluster_priorities(idea)
         preference_summary = {
             "liked_keywords": [],
@@ -679,6 +752,8 @@ def search_ideas():
             "recent_shift": []
         }
         taste = None
+        disliked_titles = []
+        recently_shown = set()
         if username:
             # Static taste: profile fields, style-quiz answers and Style DNA
             taste = load_taste_profile(cur, username)
@@ -699,10 +774,21 @@ def search_ideas():
             """, (username,))
             interactions = cur.fetchall()
             preference_summary = summarize_interactions(interactions, occasion_priority)
+
+            cur.execute("""
+                SELECT title FROM user_interactions
+                WHERE username = %s AND interaction_type = 'dislike'
+                ORDER BY created_at DESC LIMIT 200
+            """, (username,))
+            disliked_titles = [row[0] for row in cur.fetchall()]
+            recently_shown = load_recently_shown(conn, username)
             # Quiz answers count as gentle likes when ranking results.
             preference_summary["liked_keywords"] = list(dict.fromkeys(
                 list(preference_summary.get("liked_keywords", [])) + taste_keywords(taste)
             ))
+
+        target_gender = search_quality.resolve_target_gender(idea, (taste or {}).get("gender"))
+        occasion_context = build_occasion_context(idea, target_gender)
 
         # Release the connection before the slow Gemini and SerpAPI calls.
         conn.commit()
@@ -722,7 +808,7 @@ def search_ideas():
         if budget_query_hint(taste):
             fallback_parts.append(budget_query_hint(taste))
         fallback_parts.append("outfit clothing")
-        query = " ".join(fallback_parts).strip()
+        query = search_quality.gender_query(" ".join(fallback_parts).strip(), target_gender)
 
         occasion_context_for_prompt = dict(occasion_context)
         occasion_context_for_prompt["cluster_priority"] = occasion_priority
@@ -739,6 +825,7 @@ def search_ideas():
                 "disliked_clusters": preference_summary.get("disliked_clusters", [])
             }),
             occasion_context=json.dumps(occasion_context_for_prompt),
+            target_gender=search_quality.gender_prompt_text(target_gender),
             idea=idea
         )
 
@@ -750,45 +837,36 @@ def search_ideas():
                 parsed_response = json.loads(_clean_json_response(response.text or ""))
                 parsed_query = parsed_response.get("query") if isinstance(parsed_response, dict) else None
                 if isinstance(parsed_query, str) and parsed_query.strip():
-                    query = parsed_query.strip().replace('"', "")
+                    query = search_quality.gender_query(parsed_query.strip().replace('"', ""), target_gender)
             except Exception as e:
                 logger.warning("Gemini query enhancement unavailable; using fallback query: %s", e)
         else:
             logger.info("Gemini API key is not configured; using fallback query.")
 
         # 3. Save to search logs
+        log_id = None
         try:
             log_conn = get_connection()
             try:
-                log_conn.execute(
-                    "INSERT INTO search_logs (username, raw_prompt, generated_query) VALUES (%s, %s, %s)",
+                row = log_conn.execute(
+                    "INSERT INTO search_logs (username, raw_prompt, generated_query) VALUES (%s, %s, %s) RETURNING id",
                     (username, idea, query)
-                )
+                ).fetchone()
+                log_id = row[0] if row else None
                 log_conn.commit()
             finally:
                 log_conn.close()
         except Exception:
             logger.exception("Failed to log search")
 
+        result_filters = dict(gender=target_gender, disliked_titles=disliked_titles,
+                              recently_shown=recently_shown)
+
         if debug_no_serpapi:
-            shopping_results = rerank_results(build_debug_results(), idea, preference_summary, occasion_priority)
-            clean_results = []
-            amazon_count = 0
-            sample_amazon_link = ""
-            for item in shopping_results[:16]:
-                link = resolve_direct_product_link(item)
-                source = item.get("source", "")
-                if "amazon" in source.lower() and link:
-                    amazon_count += 1
-                    if not sample_amazon_link:
-                        sample_amazon_link = link
-                clean_results.append({
-                    "title": item.get("title", 'Unknown Dress'),
-                    "price": item.get("price", ''),
-                    "link": link,
-                    "thumbnail": item.get("thumbnail", ''),
-                    "source": item.get("source", '')
-                })
+            shopping_results = prepare_results(build_debug_results(), idea, preference_summary,
+                                               occasion_priority, **result_filters)
+            clean_results = [clean_result(item) for item in shopping_results]
+            remember_shown(log_id, shopping_results)
 
             return jsonify({
                 'query_used': query,
@@ -833,28 +911,13 @@ def search_ideas():
                 'message': 'The shopping search provider could not complete this search.'
             }), 502
         
-        shopping_results = results_dict.get("shopping_results", [])
-        shopping_results = rerank_results(shopping_results, idea, preference_summary, occasion_priority)
-        
+        shopping_results = prepare_results(results_dict.get("shopping_results", []), idea,
+                                           preference_summary, occasion_priority, **result_filters)
+
         # 5. Clean up the payload before sending it to Frontend
-        clean_results = []
-        amazon_count = 0
-        sample_amazon_link = ""
-        for item in shopping_results[:16]: # Return top 16 items
-            affiliate_link = resolve_direct_product_link(item)
-            source = item.get("source", "")
-            if "amazon" in source.lower() and affiliate_link:
-                amazon_count += 1
-                if not sample_amazon_link:
-                    sample_amazon_link = affiliate_link
-            clean_results.append({
-                "title": item.get("title", 'Unknown Dress'),
-                "price": item.get("price", ''),
-                "link": affiliate_link,
-                "thumbnail": item.get("thumbnail", ''),
-                "source": item.get("source", '')
-            })
-            
+        clean_results = [clean_result(item) for item in shopping_results]
+        remember_shown(log_id, shopping_results)
+
         return jsonify({
             'query_used': query,
             'results': clean_results,

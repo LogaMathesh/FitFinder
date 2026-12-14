@@ -77,6 +77,9 @@ Summarized Dislikes:
 Current Occasion Expansion:
 {occasion_context}
 
+Shopping For:
+{target_gender}
+
 Current User Idea:
 {idea}
 
@@ -88,6 +91,7 @@ Balance the query intent as:
 - 20% exploration / novelty
 
 Rules:
+- HARD CONSTRAINT: Every clothing category in the query must suit the "Shopping For" gender. For menswear never include dress, gown, saree, lehenga, skirt, kurti, heels or other women's items; for womenswear never include sherwani or other men's items. Start the query with "men's" or "women's" when a gender is given.
 - The query must be concrete and Google Shopping friendly.
 - The query must include 4-6 compatible clothing categories across at least 3 clusters when the current idea is broad, such as party, rooftop, date, brunch, vacation, wedding, office, or formal.
 - Use the Current Occasion Expansion as the main source of categories and clusters.

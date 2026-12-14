@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS search_logs (
     generated_query TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- Product families (normalized titles) shown for this search, so later
+-- searches can rank them lower instead of repeating them.
+ALTER TABLE search_logs ADD COLUMN IF NOT EXISTS shown_items JSONB;
 
 -- 5. User Interactions
 CREATE TABLE IF NOT EXISTS user_interactions (
